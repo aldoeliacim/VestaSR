@@ -20,12 +20,6 @@ scene comes out upscaled by Vesta SR's own temporal upscaler — no game change,
 It started from Qualcomm's **Snapdragon Game Super Resolution 2** (GSR 2), a light upscaler made
 for phones, reworked for PC games: dense foliage, fast camera turns, high ratios.
 
-## Why *Vesta*
-
-Vesta is the Roman goddess of the hearth, whose sacred flame was kept burning and never allowed to
-go out — a history whose light carries from frame to frame. **V**ersatile **E**nhanced
-**S**uper-**T**emporal **A**ccumulation.
-
 ## Why Vesta SR
 
 - **Drop-in.** Speaks the FidelityFX API of FSR 3.1: the same entry points, descriptors, query
