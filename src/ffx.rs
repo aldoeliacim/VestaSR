@@ -284,11 +284,31 @@ pub struct ffxCreateBackendVKDesc {
     pub vkDeviceProcAddr: Option<vk::PFN_vkGetDeviceProcAddr>,
 }
 
+/// `ffxOverrideVersion` (FFX_API_DESC_TYPE_OVERRIDE_VERSION): in a create-context chain, asks for
+/// one particular provider by id.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ffxOverrideVersion {
+    pub header: ffxApiHeader,
+    pub versionId: u64,
+}
+
+/// `ffxCreateBackendDX12Desc`: the game's `ID3D12Device`, found in a create-context descriptor
+/// chain (ffx_api_dx12.h's backend description).
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ffxCreateBackendDX12Desc {
+    pub header: ffxCreateContextDescHeader,
+    pub device: *mut c_void,
+}
+
 // ---- the descriptor types (ffxStructType_t) ----
 
 pub const FFX_API_QUERY_DESC_TYPE_GET_VERSIONS: ffxStructType_t = 0x00000004;
 pub const FFX_API_QUERY_DESC_TYPE_GET_PROVIDER_VERSION: ffxStructType_t = 0x00000006;
 pub const FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE: ffxStructType_t = 0x00010000;
+pub const FFX_API_DESC_TYPE_OVERRIDE_VERSION: ffxStructType_t = 0x00000005;
+pub const FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_DX12: ffxStructType_t = 0x00000002;
 pub const FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK: ffxStructType_t = 0x00000003;
 pub const FFX_API_DISPATCH_DESC_TYPE_UPSCALE: ffxStructType_t = 0x00010001;
 pub const FFX_API_DISPATCH_DESC_TYPE_UPSCALE_GENERATEREACTIVEMASK: ffxStructType_t = 0x00010006;
@@ -330,6 +350,200 @@ pub const FFX_UPSCALE_AUTOREACTIVEFLAGS_USE_COMPONENTS_MAX: u32 = 8;
 /// `FfxApiConfigureUpscaleKey` (only the two the provider reads).
 pub const FFX_API_CONFIGURE_UPSCALE_KEY_FVELOCITYFACTOR: ffxStructType_t = 0;
 pub const FFX_API_CONFIGURE_UPSCALE_KEY_FREACTIVENESSSCALE: ffxStructType_t = 1;
+
+// ---- ffx_framegeneration.h ----
+
+/// `ffxCreateContextDescFrameGeneration` (FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATION).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ffxCreateContextDescFrameGeneration {
+    pub header: ffxCreateContextDescHeader,
+    pub flags: u32,
+    pub displaySize: FfxApiDimensions2D,
+    pub maxRenderSize: FfxApiDimensions2D,
+    pub backBufferFormat: u32,
+}
+
+/// `ffxCallbackDescFrameGenerationPresent` (FFX_API_CALLBACK_DESC_TYPE_FRAMEGENERATION_PRESENT).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ffxCallbackDescFrameGenerationPresent {
+    pub header: ffxDispatchDescHeader,
+    pub device: *mut c_void,
+    pub commandList: *mut c_void,
+    pub currentBackBuffer: FfxApiResource,
+    pub currentUI: FfxApiResource,
+    pub outputSwapChainBuffer: FfxApiResource,
+    pub isGeneratedFrame: bool,
+    pub frameID: u64,
+}
+
+/// `ffxDispatchDescFrameGeneration` (FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ffxDispatchDescFrameGeneration {
+    pub header: ffxDispatchDescHeader,
+    pub commandList: *mut c_void,
+    pub presentColor: FfxApiResource,
+    pub outputs: [FfxApiResource; 4],
+    pub numGeneratedFrames: u32,
+    pub reset: bool,
+    pub backbufferTransferFunction: u32,
+    pub minMaxLuminance: [f32; 2],
+    pub generationRect: FfxApiRect2D,
+    pub frameID: u64,
+}
+
+impl Default for ffxDispatchDescFrameGeneration {
+    fn default() -> Self {
+        Self {
+            header: ffxApiHeader { type_: 0, pNext: core::ptr::null_mut() },
+            commandList: core::ptr::null_mut(),
+            presentColor: FfxApiResource::default(),
+            outputs: [FfxApiResource::default(); 4],
+            numGeneratedFrames: 0,
+            reset: false,
+            backbufferTransferFunction: 0,
+            minMaxLuminance: [0.0; 2],
+            generationRect: FfxApiRect2D::default(),
+            frameID: 0,
+        }
+    }
+}
+
+/// `FfxApiPresentCallbackFunc`: the game's UI composition callback.
+pub type FfxApiPresentCallbackFunc = Option<
+    unsafe extern "C" fn(params: *mut ffxCallbackDescFrameGenerationPresent, pUserCtx: *mut c_void) -> ffxReturnCode_t,
+>;
+
+/// `FfxApiFrameGenerationDispatchFunc`: the game's frame generation callback.
+pub type FfxApiFrameGenerationDispatchFunc = Option<
+    unsafe extern "C" fn(params: *mut ffxDispatchDescFrameGeneration, pUserCtx: *mut c_void) -> ffxReturnCode_t,
+>;
+
+/// `ffxConfigureDescFrameGeneration` (FFX_API_CONFIGURE_DESC_TYPE_FRAMEGENERATION).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ffxConfigureDescFrameGeneration {
+    pub header: ffxConfigureDescHeader,
+    pub swapChain: *mut c_void,
+    pub presentCallback: FfxApiPresentCallbackFunc,
+    pub presentCallbackUserContext: *mut c_void,
+    pub frameGenerationCallback: FfxApiFrameGenerationDispatchFunc,
+    pub frameGenerationCallbackUserContext: *mut c_void,
+    pub frameGenerationEnabled: bool,
+    pub allowAsyncWorkloads: bool,
+    pub HUDLessColor: FfxApiResource,
+    pub flags: u32,
+    pub onlyPresentGenerated: bool,
+    pub generationRect: FfxApiRect2D,
+    pub frameID: u64,
+}
+
+/// `ffxDispatchDescFrameGenerationPrepare` (FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ffxDispatchDescFrameGenerationPrepare {
+    pub header: ffxDispatchDescHeader,
+    pub frameID: u64,
+    pub flags: u32,
+    pub commandList: *mut c_void,
+    pub renderSize: FfxApiDimensions2D,
+    pub jitterOffset: FfxApiFloatCoords2D,
+    pub motionVectorScale: FfxApiFloatCoords2D,
+    pub frameTimeDelta: f32,
+    pub unused_reset: bool,
+    pub cameraNear: f32,
+    pub cameraFar: f32,
+    pub cameraFovAngleVertical: f32,
+    pub viewSpaceToMetersFactor: f32,
+    pub depth: FfxApiResource,
+    pub motionVectors: FfxApiResource,
+}
+
+/// `ffxConfigureDescFrameGenerationKeyValue` (FFX_API_CONFIGURE_DESC_TYPE_FRAMEGENERATION_KEYVALUE).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ffxConfigureDescFrameGenerationKeyValue {
+    pub header: ffxConfigureDescHeader,
+    pub key: u64,
+    pub u64: u64,
+    pub ptr: *mut c_void,
+}
+
+/// `ffxQueryDescFrameGenerationGetGPUMemoryUsage`
+/// (FFX_API_QUERY_DESC_TYPE_FRAMEGENERATION_GPU_MEMORY_USAGE).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ffxQueryDescFrameGenerationGetGPUMemoryUsage {
+    pub header: ffxQueryDescHeader,
+    pub gpuMemoryUsageFrameGeneration: *mut FfxApiEffectMemoryUsage,
+}
+
+/// `ffxConfigureDescFrameGenerationRegisterDistortionFieldResource`
+/// (FFX_API_CONFIGURE_DESC_TYPE_FRAMEGENERATION_REGISTERDISTORTIONRESOURCE).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ffxConfigureDescFrameGenerationRegisterDistortionFieldResource {
+    pub header: ffxConfigureDescHeader,
+    pub distortionField: FfxApiResource,
+}
+
+/// `ffxCreateContextDescFrameGenerationHudless` (FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATION_HUDLESS).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ffxCreateContextDescFrameGenerationHudless {
+    pub header: ffxCreateContextDescHeader,
+    pub hudlessBackBufferFormat: u32,
+}
+
+/// `ffxDispatchDescFrameGenerationPrepareCameraInfo`
+/// (FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE_CAMERAINFO).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ffxDispatchDescFrameGenerationPrepareCameraInfo {
+    pub header: ffxConfigureDescHeader,
+    pub cameraPosition: [f32; 3],
+    pub cameraUp: [f32; 3],
+    pub cameraRight: [f32; 3],
+    pub cameraForward: [f32; 3],
+}
+
+// ---- ffx_framegeneration.h: descriptor types, flags ----
+
+pub const FFX_API_EFFECT_ID_FRAMEGENERATION: u32 = 0x00020000;
+pub const FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATION: ffxStructType_t = 0x00020001;
+pub const FFX_API_CONFIGURE_DESC_TYPE_FRAMEGENERATION: ffxStructType_t = 0x00020002;
+pub const FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION: ffxStructType_t = 0x00020003;
+pub const FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE: ffxStructType_t = 0x00020004;
+pub const FFX_API_CALLBACK_DESC_TYPE_FRAMEGENERATION_PRESENT: ffxStructType_t = 0x00020005;
+pub const FFX_API_CONFIGURE_DESC_TYPE_FRAMEGENERATION_KEYVALUE: ffxStructType_t = 0x00020006;
+pub const FFX_API_QUERY_DESC_TYPE_FRAMEGENERATION_GPU_MEMORY_USAGE: ffxStructType_t = 0x00020007;
+pub const FFX_API_CONFIGURE_DESC_TYPE_FRAMEGENERATION_REGISTERDISTORTIONRESOURCE: ffxStructType_t = 0x00020008;
+pub const FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATION_HUDLESS: ffxStructType_t = 0x00020009;
+pub const FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE_CAMERAINFO: ffxStructType_t = 0x0002000a;
+
+// `FfxApiCreateContextFramegenerationFlags`.
+pub const FFX_FRAMEGENERATION_ENABLE_ASYNC_WORKLOAD_SUPPORT: u32 = 1 << 0;
+pub const FFX_FRAMEGENERATION_ENABLE_DISPLAY_RESOLUTION_MOTION_VECTORS: u32 = 1 << 1;
+pub const FFX_FRAMEGENERATION_ENABLE_MOTION_VECTORS_JITTER_CANCELLATION: u32 = 1 << 2;
+pub const FFX_FRAMEGENERATION_ENABLE_DEPTH_INVERTED: u32 = 1 << 3;
+pub const FFX_FRAMEGENERATION_ENABLE_DEPTH_INFINITE: u32 = 1 << 4;
+pub const FFX_FRAMEGENERATION_ENABLE_HIGH_DYNAMIC_RANGE: u32 = 1 << 5;
+pub const FFX_FRAMEGENERATION_ENABLE_DEBUG_CHECKING: u32 = 1 << 6;
+
+// `FfxApiDispatchFramegenerationFlags`.
+pub const FFX_FRAMEGENERATION_FLAG_DRAW_DEBUG_TEAR_LINES: u32 = 1 << 0;
+pub const FFX_FRAMEGENERATION_FLAG_DRAW_DEBUG_RESET_INDICATORS: u32 = 1 << 1;
+pub const FFX_FRAMEGENERATION_FLAG_DRAW_DEBUG_VIEW: u32 = 1 << 2;
+pub const FFX_FRAMEGENERATION_FLAG_NO_SWAPCHAIN_CONTEXT_NOTIFY: u32 = 1 << 3;
+pub const FFX_FRAMEGENERATION_FLAG_DRAW_DEBUG_PACING_LINES: u32 = 1 << 4;
+pub const FFX_FRAMEGENERATION_FLAG_RESERVED_1: u32 = 1 << 5;
+pub const FFX_FRAMEGENERATION_FLAG_RESERVED_2: u32 = 1 << 6;
+
+// `FfxApiUiCompositionFlags`.
+pub const FFX_FRAMEGENERATION_UI_COMPOSITION_FLAG_USE_PREMUL_ALPHA: u32 = 1 << 0;
+pub const FFX_FRAMEGENERATION_UI_COMPOSITION_FLAG_ENABLE_INTERNAL_UI_DOUBLE_BUFFERING: u32 = 1 << 1;
 
 // ---- ffx_api_types.h: resource usage, states, surface formats ----
 
@@ -523,5 +737,90 @@ mod tests {
 
         // vk::Device and vk::PhysicalDevice are 64-bit handles, vkDeviceProcAddr a pointer.
         assert_eq!(offset_of!(ffxCreateBackendVKDesc, header), 0);
+    }
+
+    /// The frame generation descriptors' numbers from `g++ -std=c++17` with `ffx_framegeneration.h`.
+    #[test]
+    fn framegen_abi_matches_the_headers() {
+        assert_eq!(size_of::<ffxCreateContextDescFrameGeneration>(), 40);
+        assert_eq!(offset_of!(ffxCreateContextDescFrameGeneration, header), 0);
+        assert_eq!(offset_of!(ffxCreateContextDescFrameGeneration, flags), 16);
+        assert_eq!(offset_of!(ffxCreateContextDescFrameGeneration, displaySize), 20);
+        assert_eq!(offset_of!(ffxCreateContextDescFrameGeneration, maxRenderSize), 28);
+        assert_eq!(offset_of!(ffxCreateContextDescFrameGeneration, backBufferFormat), 36);
+        assert_eq!(size_of::<ffxCallbackDescFrameGenerationPresent>(), 192);
+        assert_eq!(offset_of!(ffxCallbackDescFrameGenerationPresent, header), 0);
+        assert_eq!(offset_of!(ffxCallbackDescFrameGenerationPresent, device), 16);
+        assert_eq!(offset_of!(ffxCallbackDescFrameGenerationPresent, commandList), 24);
+        assert_eq!(offset_of!(ffxCallbackDescFrameGenerationPresent, currentBackBuffer), 32);
+        assert_eq!(offset_of!(ffxCallbackDescFrameGenerationPresent, currentUI), 80);
+        assert_eq!(offset_of!(ffxCallbackDescFrameGenerationPresent, outputSwapChainBuffer), 128);
+        assert_eq!(offset_of!(ffxCallbackDescFrameGenerationPresent, isGeneratedFrame), 176);
+        assert_eq!(offset_of!(ffxCallbackDescFrameGenerationPresent, frameID), 184);
+        assert_eq!(size_of::<ffxDispatchDescFrameGeneration>(), 312);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGeneration, header), 0);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGeneration, commandList), 16);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGeneration, presentColor), 24);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGeneration, outputs), 72);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGeneration, numGeneratedFrames), 264);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGeneration, reset), 268);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGeneration, backbufferTransferFunction), 272);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGeneration, minMaxLuminance), 276);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGeneration, generationRect), 284);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGeneration, frameID), 304);
+        assert_eq!(size_of::<ffxConfigureDescFrameGeneration>(), 144);
+        assert_eq!(offset_of!(ffxConfigureDescFrameGeneration, header), 0);
+        assert_eq!(offset_of!(ffxConfigureDescFrameGeneration, swapChain), 16);
+        assert_eq!(offset_of!(ffxConfigureDescFrameGeneration, presentCallback), 24);
+        assert_eq!(offset_of!(ffxConfigureDescFrameGeneration, presentCallbackUserContext), 32);
+        assert_eq!(offset_of!(ffxConfigureDescFrameGeneration, frameGenerationCallback), 40);
+        assert_eq!(offset_of!(ffxConfigureDescFrameGeneration, frameGenerationCallbackUserContext), 48);
+        assert_eq!(offset_of!(ffxConfigureDescFrameGeneration, frameGenerationEnabled), 56);
+        assert_eq!(offset_of!(ffxConfigureDescFrameGeneration, allowAsyncWorkloads), 57);
+        assert_eq!(offset_of!(ffxConfigureDescFrameGeneration, HUDLessColor), 64);
+        assert_eq!(offset_of!(ffxConfigureDescFrameGeneration, flags), 112);
+        assert_eq!(offset_of!(ffxConfigureDescFrameGeneration, onlyPresentGenerated), 116);
+        assert_eq!(offset_of!(ffxConfigureDescFrameGeneration, generationRect), 120);
+        assert_eq!(offset_of!(ffxConfigureDescFrameGeneration, frameID), 136);
+        assert_eq!(size_of::<ffxDispatchDescFrameGenerationPrepare>(), 184);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepare, header), 0);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepare, frameID), 16);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepare, flags), 24);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepare, commandList), 32);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepare, renderSize), 40);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepare, jitterOffset), 48);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepare, motionVectorScale), 56);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepare, frameTimeDelta), 64);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepare, unused_reset), 68);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepare, cameraNear), 72);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepare, cameraFar), 76);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepare, cameraFovAngleVertical), 80);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepare, viewSpaceToMetersFactor), 84);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepare, depth), 88);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepare, motionVectors), 136);
+        assert_eq!(size_of::<ffxConfigureDescFrameGenerationKeyValue>(), 40);
+        assert_eq!(offset_of!(ffxConfigureDescFrameGenerationKeyValue, header), 0);
+        assert_eq!(offset_of!(ffxConfigureDescFrameGenerationKeyValue, key), 16);
+        assert_eq!(offset_of!(ffxConfigureDescFrameGenerationKeyValue, u64), 24);
+        assert_eq!(offset_of!(ffxConfigureDescFrameGenerationKeyValue, ptr), 32);
+        assert_eq!(size_of::<ffxQueryDescFrameGenerationGetGPUMemoryUsage>(), 24);
+        assert_eq!(offset_of!(ffxQueryDescFrameGenerationGetGPUMemoryUsage, header), 0);
+        assert_eq!(
+            offset_of!(ffxQueryDescFrameGenerationGetGPUMemoryUsage, gpuMemoryUsageFrameGeneration),
+            16
+        );
+        assert_eq!(size_of::<ffxConfigureDescFrameGenerationRegisterDistortionFieldResource>(), 64);
+        assert_eq!(
+            offset_of!(ffxConfigureDescFrameGenerationRegisterDistortionFieldResource, distortionField),
+            16
+        );
+        assert_eq!(size_of::<ffxCreateContextDescFrameGenerationHudless>(), 24);
+        assert_eq!(offset_of!(ffxCreateContextDescFrameGenerationHudless, hudlessBackBufferFormat), 16);
+        assert_eq!(size_of::<ffxDispatchDescFrameGenerationPrepareCameraInfo>(), 64);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepareCameraInfo, header), 0);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepareCameraInfo, cameraPosition), 16);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepareCameraInfo, cameraUp), 28);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepareCameraInfo, cameraRight), 40);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepareCameraInfo, cameraForward), 52);
     }
 }

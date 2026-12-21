@@ -30,6 +30,7 @@ pub fn vesta_log(msg: &str) {
     let _ = f.flush();
 }
 
+#[cfg(unix)]
 fn timestamp() -> (String, u32) {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -39,6 +40,19 @@ fn timestamp() -> (String, u32) {
     unsafe { libc::localtime_r(&secs, &mut tm) };
     (
         format!("{:02}:{:02}:{:02}", tm.tm_hour, tm.tm_min, tm.tm_sec),
+        now.subsec_millis(),
+    )
+}
+
+#[cfg(windows)]
+fn timestamp() -> (String, u32) {
+    use windows::Win32::System::SystemInformation::GetLocalTime;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    let st = unsafe { GetLocalTime() };
+    (
+        format!("{:02}:{:02}:{:02}", st.wHour, st.wMinute, st.wSecond),
         now.subsec_millis(),
     )
 }

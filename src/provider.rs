@@ -1,16 +1,20 @@
 //! The exported FidelityFX API entry points: `ffxCreateContext`, `ffxConfigure`, `ffxQuery`,
-//! `ffxDispatch`, `ffxDestroyContext` for Vulkan upscale contexts (port of the original's
-//! `linux/ffx_api_vk.cpp`).
+//! `ffxDispatch`, `ffxDestroyContext` for D3D12 (Windows) and Vulkan upscale contexts.
 //!
-//! The provider answers what the upscaler needs itself: Vulkan upscale contexts and their
-//! dispatches, the quality-mode and jitter queries, the version queries, FSR 3.1's velocity factor
-//! and reactiveness scale (Vesta SR's frame weight). Other effects are refused
-//! (`FFX_API_RETURN_NO_PROVIDER`), and a reactive mask the game asks to have generated is not
-//! drawn and not read (Vesta SR derives its own).
+//! The provider answers the upscaler's part itself: upscale contexts (D3D12 or Vulkan, by the
+//! backend the game describes) and their dispatches, the quality-mode and jitter queries, the
+//! version queries, FSR 3.1's velocity factor and reactiveness scale (Vesta SR's frame weight).
+//! Other effects are refused (`FFX_API_RETURN_NO_PROVIDER`), and a reactive mask the game asks to
+//! have generated is not drawn and not read (Vesta SR derives its own).
+//!
+//! AMD's DLL alongside, renamed `<this DLL's name>.orig.dll`, is optional (Windows): every other
+//! effect goes to it, an upscale context also gets AMD's FSR (the toggle key switches between
+//! them), and a version override naming another provider gets AMD's alone. Without it: the
+//! upscaler alone.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::{c_char, c_void};
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use ash::vk::Handle;
@@ -20,11 +24,65 @@ use crate::ffx::{ffxReturnCode_t, ffxStructType_t};
 use crate::frame::frame_from_ffx_vk;
 use crate::log::vesta_log;
 use crate::platform::{self, fmt_g};
+use crate::settings::VestaSettings;
 use crate::types::{VestaCreateInfo, VestaFrameVk};
 use crate::upscaler::Upscaler;
+#[cfg(windows)]
+use crate::frame::frame_from_ffx_dx12;
+#[cfg(windows)]
+use crate::types::VestaFrame;
+#[cfg(windows)]
+use crate::upscaler_d3d12::UpscalerD3D12;
 
-/// Vesta SR's provider id in the version queries ("Vesta SR", version 1).
-const VERSION_ID: u64 = 0x00564b5352000001;
+/// Frame generation contexts (Windows): Vesta SR's own in-between images.
+#[cfg(windows)]
+struct FgCtx {
+    fg: crate::fg::Fg,
+    own: bool,
+    dispatches: u64,
+}
+
+#[cfg(windows)]
+#[derive(Clone, Copy)]
+struct FgPtr(*mut FgCtx);
+#[cfg(windows)]
+unsafe impl Send for FgPtr {}
+#[cfg(windows)]
+unsafe impl Sync for FgPtr {}
+
+#[cfg(windows)]
+static G_FG: OnceLock<Mutex<HashMap<usize, FgPtr>>> = OnceLock::new();
+
+#[cfg(windows)]
+fn fg_map() -> &'static Mutex<HashMap<usize, FgPtr>> {
+    G_FG.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+#[cfg(windows)]
+fn fg_key(context: *mut ffx::ffxContext) -> Option<usize> {
+    if context.is_null() {
+        return None;
+    }
+    let h = unsafe { *context } as usize;
+    if h == 0 {
+        None
+    } else {
+        Some(h)
+    }
+}
+
+#[cfg(windows)]
+fn qpc_now() -> i64 {
+    use windows::Win32::System::Performance::QueryPerformanceCounter;
+    let mut c = 0i64;
+    unsafe {
+        let _ = QueryPerformanceCounter(&mut c);
+    }
+    c
+}
+
+/// Vesta SR's provider id in the version queries ("VESTA", version 1).
+const VERSION_ID: u64 = 0x0056455354410001;
 
 /// The name the provider reports: the FSR version first, which OptiScaler reads to send FSR 3.1's
 /// settings.
@@ -39,9 +97,47 @@ fn g_ctx() -> &'static Mutex<HashSet<usize>> {
     G_CTX.get_or_init(|| Mutex::new(HashSet::new()))
 }
 
+/// The upscaler behind a context: Vulkan, or (Windows) D3D12.
+enum Backend {
+    Vk(Upscaler),
+    #[cfg(windows)]
+    Dx12(UpscalerD3D12),
+}
+
+impl Backend {
+    fn set_settings(&mut self, s: &VestaSettings) {
+        match self {
+            Backend::Vk(u) => u.set_settings(s),
+            #[cfg(windows)]
+            Backend::Dx12(u) => u.set_settings(s),
+        }
+    }
+    fn frames(&self) -> u64 {
+        match self {
+            Backend::Vk(u) => u.frames(),
+            #[cfg(windows)]
+            Backend::Dx12(u) => u.frames(),
+        }
+    }
+    fn set_split(&mut self, on: bool) {
+        match self {
+            Backend::Vk(u) => u.set_split(on),
+            #[cfg(windows)]
+            Backend::Dx12(u) => u.set_split(on),
+        }
+    }
+}
+
 /// One upscale context a game holds.
 struct UpscaleCtx {
-    upscaler: Upscaler,
+    /// Vesta SR's upscaler (none: only AMD's FSR, the original DLL's).
+    backend: Option<Backend>,
+    /// Whether the dispatches go to ours (the toggle key switches to AMD's when it is alongside).
+    use_ours: bool,
+    /// AMD's FSR context, when its DLL is alongside.
+    real: ffx::ffxContext,
+    reset_real: bool,
+    compare: bool,
     ci: VestaCreateInfo,
     dispatches: u64,
     /// FSR 3.1's settings: -1 never set.
@@ -64,6 +160,30 @@ struct UpscaleCtx {
 }
 
 impl UpscaleCtx {
+    fn new(backend: Option<Backend>, real: ffx::ffxContext, ci: VestaCreateInfo) -> Self {
+        Self {
+            backend,
+            use_ours: true,
+            real,
+            reset_real: false,
+            compare: false,
+            ci,
+            dispatches: 0,
+            velocity: -1.0,
+            reactiveness: -1.0,
+            lastSharp: -1.0,
+            lastWeight: -1.0,
+            lastRw: 0,
+            lastRh: 0,
+            lastOw: 0,
+            lastOh: 0,
+            sizeLogs: 0,
+            ungenerated: [0; 4],
+            ungeneratedNext: 0,
+            ungeneratedLogged: false,
+        }
+    }
+
     fn is_ungenerated(&self, r: *const c_void) -> bool {
         if r.is_null() {
             return false;
@@ -72,28 +192,7 @@ impl UpscaleCtx {
     }
 }
 
-fn new_ctx(upscaler: Upscaler, ci: VestaCreateInfo) -> UpscaleCtx {
-    UpscaleCtx {
-        upscaler,
-        ci,
-        dispatches: 0,
-        velocity: -1.0,
-        reactiveness: -1.0,
-        lastSharp: -1.0,
-        lastWeight: -1.0,
-        lastRw: 0,
-        lastRh: 0,
-        lastOw: 0,
-        lastOh: 0,
-        sizeLogs: 0,
-        ungenerated: [0; 4],
-        ungeneratedNext: 0,
-        ungeneratedLogged: false,
-    }
-}
-
-/// The frame weight from FSR 3.1's settings, so the presets land on Vesta SR's steps (the original's
-/// `frame_weight_of`).
+/// The frame weight from FSR 3.1's settings, so the presets land on Vesta SR's steps.
 fn frame_weight_of(c: &UpscaleCtx) -> f32 {
     let v = if c.velocity >= 0.0 { c.velocity } else { 1.0 };
     let r = if c.reactiveness >= 0.0 { c.reactiveness } else { 1.0 };
@@ -219,6 +318,71 @@ fn jitter_offset(index: i32, phaseCount: i32, x: *mut f32, y: *mut f32) {
     }
 }
 
+// ---- AMD's DLL alongside (`<name>.orig.dll`) ----
+
+struct Orig {
+    create: unsafe extern "C" fn(
+        *mut ffx::ffxContext,
+        *mut ffx::ffxCreateContextDescHeader,
+        *const ffx::ffxAllocationCallbacks,
+    ) -> ffxReturnCode_t,
+    destroy: unsafe extern "C" fn(*mut ffx::ffxContext, *const ffx::ffxAllocationCallbacks) -> ffxReturnCode_t,
+    configure: unsafe extern "C" fn(*mut ffx::ffxContext, *const ffx::ffxConfigureDescHeader) -> ffxReturnCode_t,
+    query: unsafe extern "C" fn(*mut ffx::ffxContext, *mut ffx::ffxQueryDescHeader) -> ffxReturnCode_t,
+    dispatch: unsafe extern "C" fn(*mut ffx::ffxContext, *const ffx::ffxDispatchDescHeader) -> ffxReturnCode_t,
+}
+
+#[cfg(windows)]
+fn orig() -> Option<&'static Orig> {
+    use std::sync::OnceLock;
+    use windows::Win32::System::LibraryLoader::GetModuleFileNameW;
+    static ORIG: OnceLock<Option<Orig>> = OnceLock::new();
+    ORIG.get_or_init(|| unsafe {
+        let mut buf = [0u16; 4096];
+        let n = GetModuleFileNameW(None, &mut buf) as usize;
+        let p = String::from_utf16_lossy(&buf[..n.min(buf.len())]);
+        let dot = p.rfind('.')?;
+        let orig_path = format!("{}.orig.dll", &p[..dot]);
+        if !std::path::Path::new(&orig_path).exists() {
+            vesta_log(&format!("no {}: Vesta SR alone (no frame generation)\n", orig_path));
+            return None;
+        }
+        let lib = match libloading::Library::new(&orig_path) {
+            Ok(l) => l,
+            Err(_) => {
+                vesta_log(&format!("cannot load {}: Vesta SR alone\n", orig_path));
+                return None;
+            }
+        };
+        let lib: &'static libloading::Library = Box::leak(Box::new(lib));
+        let sym = |name: &[u8]| -> Option<usize> {
+            lib.get::<*const c_void>(name).ok().map(|s| *s as usize)
+        };
+        let (c, d, cf, q, dp) = (
+            sym(b"ffxCreateContext\0")?,
+            sym(b"ffxDestroyContext\0")?,
+            sym(b"ffxConfigure\0")?,
+            sym(b"ffxQuery\0")?,
+            sym(b"ffxDispatch\0")?,
+        );
+        let o = Orig {
+            create: std::mem::transmute(c),
+            destroy: std::mem::transmute(d),
+            configure: std::mem::transmute(cf),
+            query: std::mem::transmute(q),
+            dispatch: std::mem::transmute(dp),
+        };
+        vesta_log(&format!("AMD's DLL {}: loaded\n", orig_path));
+        Some(o)
+    })
+    .as_ref()
+}
+
+#[cfg(not(windows))]
+fn orig() -> Option<&'static Orig> {
+    None
+}
+
 /// The upscaler's queries without a context and the version ones; false: not one of them.
 unsafe fn own_query(
     set: &HashSet<usize>,
@@ -271,6 +435,7 @@ unsafe fn own_query(
                 return false;
             }
             let cap = if !(*q).outputCount.is_null() { *(*q).outputCount } else { 0 };
+            let mut n: u64 = 1;
             if cap > 0 {
                 if !(*q).versionIds.is_null() {
                     *(*q).versionIds = VERSION_ID;
@@ -279,14 +444,26 @@ unsafe fn own_query(
                     *(*q).versionNames = VERSION_NAME_CSTR.as_ptr() as *const c_char;
                 }
             }
+            #[cfg(windows)]
+            if let Some(o) = orig() {
+                let mut rest: u64 = if cap > 1 { cap - 1 } else { 0 };
+                let mut oq = *q;
+                oq.outputCount = &mut rest;
+                oq.versionIds = if !(*q).versionIds.is_null() && cap > 1 { (*q).versionIds.add(1) } else { std::ptr::null_mut() };
+                oq.versionNames = if !(*q).versionNames.is_null() && cap > 1 { (*q).versionNames.add(1) } else { std::ptr::null_mut() };
+                if (o.query)(std::ptr::null_mut(), &mut oq.header) == ffx::FFX_API_RETURN_OK {
+                    n += rest;
+                }
+            }
             if !(*q).outputCount.is_null() {
-                *(*q).outputCount = if cap > 0 { cap.min(1) } else { 1 };
+                *(*q).outputCount = if cap > 0 { n.min(cap) } else { n };
             }
             true
         }
         ffx::FFX_API_QUERY_DESC_TYPE_GET_PROVIDER_VERSION => {
-            if ours(set, context).is_none() {
-                return false;
+            match ours(set, context) {
+                Some(c) if (*c).use_ours => {}
+                _ => return false,
             }
             let q = desc as *mut ffx::ffxQueryGetProviderVersion;
             (*q).versionId = VERSION_ID;
@@ -297,37 +474,148 @@ unsafe fn own_query(
     }
 }
 
+/// `GetAsyncKeyState`'s high bit: the key held right now (elsewhere: false).
+#[cfg(windows)]
+fn key_down(vk: i32) -> bool {
+    platform::key_down(vk)
+}
+#[cfg(not(windows))]
+fn key_down(_vk: i32) -> bool {
+    false
+}
+
+/// The menu's toggle request, taken by the next dispatch.
+fn take_req_toggle() -> bool {
+    #[cfg(windows)]
+    {
+        return crate::overlay::REQ_TOGGLE.swap(0, Ordering::SeqCst) != 0;
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+fn take_req_compare() -> bool {
+    #[cfg(windows)]
+    {
+        return crate::overlay::REQ_COMPARE.swap(0, Ordering::SeqCst) != 0;
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// Whether this DLL runs from OptiScaler's custom provider folder (`...\custom\<name>\ffx\`).
+fn from_optiscaler() -> bool {
+    static R: OnceLock<bool> = OnceLock::new();
+    *R.get_or_init(|| {
+        let d = platform::dir().to_ascii_lowercase();
+        d.contains("\\custom\\")
+    })
+}
+
 static QUERY_LOGGED: AtomicI32 = AtomicI32::new(0);
 static FAILS: AtomicI32 = AtomicI32::new(0);
+#[cfg(not(windows))]
+#[allow(dead_code)]
+static TOGGLE_DOWN: AtomicBool = AtomicBool::new(false);
 
-/// Creates a Vulkan upscale context.
+/// Creates an upscale context (D3D12 or Vulkan, by the backend the descriptor chain names).
 #[no_mangle]
 pub unsafe extern "C" fn ffxCreateContext(
     context: *mut ffx::ffxContext,
     desc: *mut ffx::ffxCreateContextDescHeader,
     memCb: *const ffx::ffxAllocationCallbacks,
 ) -> ffxReturnCode_t {
-    let _ = memCb;
+    platform::ensure_init();
     let mut set = g_ctx().lock().unwrap();
+    let amd = orig().is_some();
     if context.is_null() || desc.is_null() {
         return ffx::FFX_API_RETURN_ERROR_PARAMETER;
     }
     log_chain("ffxCreateContext", desc);
-    if (*desc).type_ != ffx::FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE {
-        return ffx::FFX_API_RETURN_NO_PROVIDER;
+    if (*desc).type_ == ffx::FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATION {
+        // (frame generation: Vesta SR's in-between images, AMD's context and swap chain when AMD's DLL
+        // is alongside)
+        #[cfg(windows)]
+        {
+            let fd = desc as *const ffx::ffxCreateContextDescFrameGeneration;
+            let be = find_desc(desc, ffx::FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_DX12) as *const ffx::ffxCreateBackendDX12Desc;
+            let cfg = platform::config();
+            let want = cfg.enabled && cfg.frameGen != 0 && !be.is_null() && !(*be).device.is_null();
+            let mut rc = ffx::FFX_API_RETURN_OK;
+            if let Some(o) = orig() {
+                rc = (o.create)(context, desc, memCb);
+            } else if !want {
+                return ffx::FFX_API_RETURN_NO_PROVIDER;
+            }
+            vesta_log(&format!(
+                "frame generation context: flags 0x{:x}, display {}x{}, back buffer format {}: {}\n",
+                (*fd).flags,
+                (*fd).displaySize.width,
+                (*fd).displaySize.height,
+                (*fd).backBufferFormat,
+                if !want {
+                    "AMD's"
+                } else if amd {
+                    "AMD's, Vesta SR's in-between images"
+                } else {
+                    "Vesta SR's alone"
+                }
+            ));
+            if rc != ffx::FFX_API_RETURN_OK || !want {
+                return rc;
+            }
+            let fg = crate::fg::Fg::new((*be).device, (*fd).flags, (*fd).displaySize.width, (*fd).displaySize.height);
+            if !fg.ok() {
+                vesta_log(&format!(
+                    "frame generation: Vesta SR's failed{}\n",
+                    if amd { ", AMD's instead" } else { "" }
+                ));
+                return if amd { ffx::FFX_API_RETURN_OK } else { ffx::FFX_API_RETURN_ERROR_RUNTIME_ERROR };
+            }
+            let own = !amd;
+            let fptr = Box::into_raw(Box::new(FgCtx { fg, own, dispatches: 0 }));
+            if own {
+                *context = fptr as ffx::ffxContext;
+            }
+            if let Some(k) = fg_key(context) {
+                fg_map().lock().unwrap().insert(k, FgPtr(fptr));
+            }
+            return ffx::FFX_API_RETURN_OK;
+        }
+        #[cfg(not(windows))]
+        {
+            return ffx::FFX_API_RETURN_NO_PROVIDER;
+        }
     }
-    if !platform::config().enabled {
-        return ffx::FFX_API_RETURN_NO_PROVIDER;
+    if (*desc).type_ != ffx::FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE {
+        return match orig() {
+            Some(o) => (o.create)(context, desc, memCb),
+            None => ffx::FFX_API_RETURN_NO_PROVIDER,
+        };
+    }
+    let ov = find_desc(desc, ffx::FFX_API_DESC_TYPE_OVERRIDE_VERSION) as *const ffx::ffxOverrideVersion;
+    if amd && (!platform::config().enabled || (!ov.is_null() && (*ov).versionId != VERSION_ID)) {
+        if let Some(o) = orig() {
+            return (o.create)(context, desc, memCb);
+        }
     }
     let u = desc as *const ffx::ffxCreateContextDescUpscale;
+    let be = find_desc(desc, ffx::FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_DX12) as *const ffx::ffxCreateBackendDX12Desc;
     let bv = find_desc(desc, ffx::FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK) as *const ffx::ffxCreateBackendVKDesc;
-    if bv.is_null()
-        || (*bv).vkDevice == ash::vk::Device::null()
-        || (*bv).vkPhysicalDevice == ash::vk::PhysicalDevice::null()
-        || (*bv).vkDeviceProcAddr.is_none()
-    {
-        vesta_log("upscale context without a Vulkan device: refused\n");
-        return ffx::FFX_API_RETURN_NO_PROVIDER;
+    let have_dx12 = !be.is_null() && !(*be).device.is_null();
+    let have_vk = !bv.is_null()
+        && (*bv).vkDevice != ash::vk::Device::null()
+        && (*bv).vkPhysicalDevice != ash::vk::PhysicalDevice::null()
+        && (*bv).vkDeviceProcAddr.is_some();
+    if !have_dx12 && !have_vk {
+        vesta_log("upscale context without a DX12 or Vulkan device: refused\n");
+        return match orig() {
+            Some(o) => (o.create)(context, desc, memCb),
+            None => ffx::FFX_API_RETURN_NO_PROVIDER,
+        };
     }
     let ci = VestaCreateInfo {
         flags: (*u).flags,
@@ -337,8 +625,9 @@ pub unsafe extern "C" fn ffxCreateContext(
         maxUpscaleH: (*u).maxUpscaleSize.height,
     };
     let f = (*u).flags;
+    let devp = if have_dx12 { (*be).device } else { (*bv).vkDevice.as_raw() as *mut c_void };
     vesta_log(&format!(
-        "upscale context: flags 0x{:x} (hdr {}, display mv {}, jittered mv {}, depth inverted {}, infinite {}, auto exposure {}, non-linear {}), max render {}x{}, max upscale {}x{}, device 0x{:x}\n",
+        "upscale context: flags 0x{:x} (hdr {}, display mv {}, jittered mv {}, depth inverted {}, infinite {}, auto exposure {}, non-linear {}), max render {}x{}, max upscale {}x{}, device {}\n",
         f,
         ((f & ffx::FFX_UPSCALE_ENABLE_HIGH_DYNAMIC_RANGE) != 0) as i32,
         ((f & ffx::FFX_UPSCALE_ENABLE_DISPLAY_RESOLUTION_MOTION_VECTORS) != 0) as i32,
@@ -351,23 +640,67 @@ pub unsafe extern "C" fn ffxCreateContext(
         (*u).maxRenderSize.height,
         (*u).maxUpscaleSize.width,
         (*u).maxUpscaleSize.height,
-        (*bv).vkDevice.as_raw()
+        fmt_ptr(devp)
     ));
-    let upscaler = Upscaler::new(
-        (*bv).vkDevice,
-        (*bv).vkPhysicalDevice,
-        (*bv).vkDeviceProcAddr.unwrap(),
-        &ci,
-        &platform::settings(),
-    );
-    if !upscaler.ok() {
-        vesta_log("Vesta SR (Vulkan): setup failed\n");
+    // (AMD's FSR as well, when its DLL is here: the toggle, the reactive mask generation)
+    let mut real: ffx::ffxContext = std::ptr::null_mut();
+    if let Some(o) = orig() {
+        if (o.create)(&mut real, desc, memCb) != ffx::FFX_API_RETURN_OK {
+            vesta_log("AMD's upscale context failed (Vesta SR only)\n");
+            real = std::ptr::null_mut();
+        }
+    }
+    let mut backend: Option<Backend> = None;
+    if have_dx12 {
+        #[cfg(windows)]
+        {
+            let up = UpscalerD3D12::new((*be).device, ci, &platform::settings());
+            if up.ok() {
+                backend = Some(Backend::Dx12(up));
+            } else {
+                vesta_log("Vesta SR (D3D12): pipelines failed\n");
+            }
+        }
+    } else if have_vk {
+        let up = Upscaler::new(
+            (*bv).vkDevice,
+            (*bv).vkPhysicalDevice,
+            (*bv).vkDeviceProcAddr.unwrap(),
+            &ci,
+            &platform::settings(),
+        );
+        if up.ok() {
+            backend = Some(Backend::Vk(up));
+            #[cfg(windows)]
+            crate::overlay::install_window();
+        } else {
+            vesta_log("Vesta SR (Vulkan): setup failed\n");
+        }
+    }
+    if backend.is_none() && real.is_null() {
         return ffx::FFX_API_RETURN_ERROR_RUNTIME_ERROR;
     }
-    let c = Box::into_raw(Box::new(new_ctx(upscaler, ci)));
+    let use_ours = backend.is_some();
+    let compare = platform::config().compare && !real.is_null() && use_ours;
+    if platform::config().compare {
+        vesta_log(&format!(
+            "comparison: {}\n",
+            if compare { "on (Vesta SR left, AMD's FSR right)" } else { "needs AMD's DLL alongside, off" }
+        ));
+    }
+    let mut c = Box::new(UpscaleCtx::new(backend, real, ci));
+    c.use_ours = use_ours;
+    c.compare = compare;
+    let c = Box::into_raw(c);
     set.insert(c as usize);
     *context = c as ffx::ffxContext;
-    vesta_log(&format!("upscale context {}: Vesta SR (Vulkan)\n", fmt_ptr(c)));
+    let what = match &(*c).backend {
+        Some(Backend::Vk(_)) => "Vesta SR (Vulkan)",
+        #[cfg(windows)]
+        Some(Backend::Dx12(_)) => "Vesta SR (D3D12)",
+        None => "FSR",
+    };
+    vesta_log(&format!("upscale context {}: {} (AMD's FSR {})\n", fmt_ptr(c), what, fmt_ptr((*c).real)));
     ffx::FFX_API_RETURN_OK
 }
 
@@ -377,18 +710,48 @@ pub unsafe extern "C" fn ffxDestroyContext(
     context: *mut ffx::ffxContext,
     memCb: *const ffx::ffxAllocationCallbacks,
 ) -> ffxReturnCode_t {
-    let _ = memCb;
+    platform::ensure_init();
+    #[cfg(windows)]
+    if let Some(k) = fg_key(context) {
+        let fptr = fg_map().lock().unwrap().remove(&k);
+        if let Some(fptr) = fptr {
+            let f = Box::from_raw(fptr.0);
+            vesta_log(&format!(
+                "frame generation context destroyed after {} in-between images of Vesta SR's\n",
+                f.fg.generated()
+            ));
+            let own = f.own;
+            drop(f);
+            if own {
+                *context = std::ptr::null_mut();
+                return ffx::FFX_API_RETURN_OK;
+            }
+        }
+    }
     let mut set = g_ctx().lock().unwrap();
     let Some(cptr) = ours(&set, context) else {
-        return ffx::FFX_API_RETURN_ERROR_PARAMETER;
+        return match orig() {
+            Some(o) => (o.destroy)(context, memCb),
+            None => ffx::FFX_API_RETURN_ERROR_PARAMETER,
+        };
     };
     let c = Box::from_raw(cptr);
+    let n = match &c.backend {
+        Some(b) => b.frames(),
+        None => 0,
+    };
     vesta_log(&format!(
         "upscale context {} destroyed after {} dispatches ({} Vesta SR)\n",
         fmt_ptr(cptr),
         c.dispatches,
-        c.upscaler.frames()
+        n
     ));
+    if !c.real.is_null() {
+        if let Some(o) = orig() {
+            let mut r = c.real;
+            (o.destroy)(&mut r, memCb);
+        }
+    }
     set.remove(&(cptr as usize));
     drop(c);
     *context = std::ptr::null_mut();
@@ -402,9 +765,20 @@ pub unsafe extern "C" fn ffxConfigure(
     context: *mut ffx::ffxContext,
     desc: *const ffx::ffxConfigureDescHeader,
 ) -> ffxReturnCode_t {
+    platform::ensure_init();
+    #[cfg(windows)]
+    if let Some(k) = fg_key(context) {
+        let own = fg_map().lock().unwrap().get(&k).map(|p| (*p.0).own).unwrap_or(false);
+        if own {
+            return ffx::FFX_API_RETURN_OK; // (Vesta SR's own frame generation context: nothing to configure)
+        }
+    }
     let set = g_ctx().lock().unwrap();
     let Some(cptr) = ours(&set, context) else {
-        return ffx::FFX_API_RETURN_OK; // (the global debug configuration: nothing to do)
+        return match orig() {
+            Some(o) => (o.configure)(context, desc),
+            None => ffx::FFX_API_RETURN_OK
+        };
     };
     let c = &mut *cptr;
     if !desc.is_null() && (*desc).type_ == ffx::FFX_API_CONFIGURE_DESC_TYPE_UPSCALE_KEYVALUE {
@@ -430,13 +804,13 @@ pub unsafe extern "C" fn ffxConfigure(
             if fw < 0.0 {
                 vesta_log(&format!("configure: {} {} -> frame weight: vesta.ini's\n", name, fmt_g(v)));
             } else {
-                vesta_log(&format!(
-                    "configure: {} {} -> frame weight {}\n",
-                    name,
-                    fmt_g(v),
-                    fmt_g(fw)
-                ));
+                vesta_log(&format!("configure: {} {} -> frame weight {}\n", name, fmt_g(v), fmt_g(fw)));
             }
+        }
+    }
+    if !c.real.is_null() {
+        if let Some(o) = orig() {
+            return (o.configure)(&mut c.real, desc);
         }
     }
     ffx::FFX_API_RETURN_OK
@@ -449,7 +823,24 @@ pub unsafe extern "C" fn ffxQuery(
     context: *mut ffx::ffxContext,
     desc: *mut ffx::ffxQueryDescHeader,
 ) -> ffxReturnCode_t {
+    platform::ensure_init();
+    #[cfg(windows)]
+    if let Some(k) = fg_key(context) {
+        let own = fg_map().lock().unwrap().get(&k).map(|p| (*p.0).own).unwrap_or(false);
+        if own {
+            if !desc.is_null() && (*desc).type_ == ffx::FFX_API_QUERY_DESC_TYPE_FRAMEGENERATION_GPU_MEMORY_USAGE {
+                let q = desc as *mut ffx::ffxQueryDescFrameGenerationGetGPUMemoryUsage;
+                if !(*q).gpuMemoryUsageFrameGeneration.is_null() {
+                    (*(*q).gpuMemoryUsageFrameGeneration).totalUsageInBytes = 0;
+                    (*(*q).gpuMemoryUsageFrameGeneration).aliasableUsageInBytes = 0;
+                }
+                return ffx::FFX_API_RETURN_OK;
+            }
+            return ffx::FFX_API_RETURN_ERROR_UNKNOWN_DESCTYPE;
+        }
+    }
     let set = g_ctx().lock().unwrap();
+    let amd = orig().is_some();
     if desc.is_null() {
         return ffx::FFX_API_RETURN_ERROR_PARAMETER;
     }
@@ -465,11 +856,23 @@ pub unsafe extern "C" fn ffxQuery(
         ));
     }
     let mut rc: ffxReturnCode_t = ffx::FFX_API_RETURN_OK;
-    if (context.is_null() || (*context).is_null() || c.is_some()) && own_query(&set, context, desc, &mut rc) {
+    if (platform::config().enabled || !amd)
+        && (context.is_null() || (*context).is_null() || c.is_some())
+        && own_query(&set, context, desc, &mut rc)
+    {
         return rc;
     }
-    if c.is_none() {
-        return ffx::FFX_API_RETURN_NO_PROVIDER;
+    let Some(cptr) = c else {
+        return match orig() {
+            Some(o) => (o.query)(context, desc),
+            None => ffx::FFX_API_RETURN_NO_PROVIDER,
+        };
+    };
+    let c = &mut *cptr;
+    if !c.real.is_null() {
+        if let Some(o) = orig() {
+            return (o.query)(&mut c.real, desc);
+        }
     }
     if (*desc).type_ == ffx::FFX_API_QUERY_DESC_TYPE_UPSCALE_GPU_MEMORY_USAGE {
         let q = desc as *mut ffx::ffxQueryDescUpscaleGetGPUMemoryUsage;
@@ -489,15 +892,77 @@ pub unsafe extern "C" fn ffxDispatch(
     context: *mut ffx::ffxContext,
     desc: *const ffx::ffxDispatchDescHeader,
 ) -> ffxReturnCode_t {
+    platform::ensure_init();
+    #[cfg(windows)]
+    if !desc.is_null() {
+        let t = (*desc).type_;
+        if t == ffx::FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE || t == ffx::FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION {
+            if let Some(k) = fg_key(context) {
+                let fptr = fg_map().lock().unwrap().get(&k).copied();
+                if let Some(fptr) = fptr {
+                    let f = &mut *fptr.0;
+                    let amd_images = !f.own && platform::settings().fgAmd;
+                    platform::stats().lock().unwrap().fgMode = if f.own { 1 } else { 2 };
+                    if t == ffx::FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE {
+                        f.fg.prepare(desc as *const ffx::ffxDispatchDescFrameGenerationPrepare);
+                        let own = f.own;
+                        if !own {
+                            if let Some(o) = orig() {
+                                (o.dispatch)(context, desc);
+                            }
+                        }
+                        return ffx::FFX_API_RETURN_OK;
+                    }
+                    {
+                        let mut st = platform::stats().lock().unwrap();
+                        st.fgQpc = qpc_now();
+                        st.fgAmdNow = amd_images;
+                    }
+                    if amd_images {
+                        return match orig() {
+                            Some(o) => (o.dispatch)(context, desc),
+                            None => ffx::FFX_API_RETURN_ERROR_RUNTIME_ERROR,
+                        };
+                    }
+                    f.dispatches += 1;
+                    if f.dispatches <= 3 {
+                        let d = desc as *const ffx::ffxDispatchDescFrameGeneration;
+                        vesta_log(&format!(
+                            "frame generation dispatch {}: frame {}, {} image(s), reset {}, rect {},{} {}x{}, present {}, output {}\n",
+                            f.dispatches - 1,
+                            (*d).frameID,
+                            (*d).numGeneratedFrames,
+                            (*d).reset as i32,
+                            (*d).generationRect.left,
+                            (*d).generationRect.top,
+                            (*d).generationRect.width,
+                            (*d).generationRect.height,
+                            fmt_ptr((*d).presentColor.resource),
+                            fmt_ptr((*d).outputs[0].resource)
+                        ));
+                    }
+                    return f.fg.generate(desc as *const ffx::ffxDispatchDescFrameGeneration);
+                }
+            }
+        }
+    }
     let set = g_ctx().lock().unwrap();
     let Some(cptr) = ours(&set, context) else {
-        return ffx::FFX_API_RETURN_ERROR_PARAMETER;
+        return match orig() {
+            Some(o) => (o.dispatch)(context, desc),
+            None => ffx::FFX_API_RETURN_ERROR_PARAMETER,
+        };
     };
+    let c = &mut *cptr;
     if desc.is_null() {
         return ffx::FFX_API_RETURN_ERROR_PARAMETER;
     }
-    let c = &mut *cptr;
     if (*desc).type_ != ffx::FFX_API_DISPATCH_DESC_TYPE_UPSCALE {
+        if !c.real.is_null() {
+            if let Some(o) = orig() {
+                return (o.dispatch)(&mut c.real, desc);
+            }
+        }
         if (*desc).type_ != ffx::FFX_API_DISPATCH_DESC_TYPE_UPSCALE_GENERATEREACTIVEMASK {
             return ffx::FFX_API_RETURN_ERROR_UNKNOWN_DESCTYPE;
         }
@@ -521,11 +986,45 @@ pub unsafe extern "C" fn ffxDispatch(
     let mut d = raw;
     // (a reactive mask nobody drew: none instead, as if the game gave none)
     let withoutReactive: ffx::ffxDispatchDescUpscale;
-    if c.is_ungenerated((*raw).reactive.resource) {
+    if c.real.is_null() && c.is_ungenerated((*raw).reactive.resource) {
         let mut copy = *raw;
         copy.reactive = ffx::FfxApiResource::default();
         withoutReactive = copy;
         d = &withoutReactive;
+    }
+    // the toggle key (the other upscaler from this frame on, its history started again)
+    static TOGGLE_DOWN: OnceLock<AtomicBool> = OnceLock::new();
+    static CMP_DOWN: OnceLock<AtomicBool> = OnceLock::new();
+    let cfg = platform::config();
+    let now = cfg.toggleKey != 0 && key_down(cfg.toggleKey);
+    let was = TOGGLE_DOWN.get_or_init(|| AtomicBool::new(false)).swap(now, Ordering::SeqCst);
+    let req = take_req_toggle();
+    let mut switched = false;
+    if ((now && !was) || req) && c.backend.is_some() && !c.real.is_null() {
+        c.use_ours = !c.use_ours;
+        switched = true;
+        if !c.use_ours {
+            c.reset_real = true;
+        }
+        vesta_log(&format!(
+            "toggle: {} from dispatch {}\n",
+            if c.use_ours { "Vesta SR" } else { "AMD's FSR" },
+            c.dispatches
+        ));
+    }
+    let cnow = cfg.compareKey != 0 && key_down(cfg.compareKey);
+    let cwas = CMP_DOWN.get_or_init(|| AtomicBool::new(false)).swap(cnow, Ordering::SeqCst);
+    let creq = take_req_compare();
+    if ((cnow && !cwas) || creq) && c.backend.is_some() && !c.real.is_null() {
+        c.compare = !c.compare;
+        if c.compare {
+            c.reset_real = true;
+        }
+        vesta_log(&format!(
+            "comparison {} from dispatch {} (Vesta SR left, AMD's FSR right)\n",
+            if c.compare { "on" } else { "off" },
+            c.dispatches
+        ));
     }
     platform::poll_reload();
     {
@@ -536,7 +1035,7 @@ pub unsafe extern "C" fn ffxDispatch(
         if fsrWeight {
             s.frameWeight = fw;
         }
-        let gs = platform::config().gameSharpness > 0;
+        let gs = cfg.gameSharpness > 0 || (cfg.gameSharpness < 0 && from_optiscaler());
         if gs && (*d).enableSharpening {
             s.sharpness = if (*d).sharpness < 0.0 {
                 0.0
@@ -563,7 +1062,9 @@ pub unsafe extern "C" fn ffxDispatch(
             c.lastSharp = s.sharpness;
             c.lastWeight = s.frameWeight;
         }
-        c.upscaler.set_settings(&s);
+        if let Some(b) = c.backend.as_mut() {
+            b.set_settings(&s);
+        }
     }
     let d2 = &*d;
     let sizes = d2.renderSize.width != c.lastRw
@@ -581,7 +1082,7 @@ pub unsafe extern "C" fn ffxDispatch(
     } else {
         false
     };
-    let logDispatches = platform::config().logDispatches as i64 as u64;
+    let logDispatches = cfg.logDispatches as i64 as u64;
     if c.dispatches < logDispatches || sizeLog {
         log_chain("ffxDispatch(upscale)", desc);
         vesta_log(&format!(
@@ -616,56 +1117,90 @@ pub unsafe extern "C" fn ffxDispatch(
         log_res("output", &d2.output);
     }
     c.dispatches += 1;
-    platform::stats().lock().unwrap().backend = 1;
+    let is_vk = matches!(c.backend, Some(Backend::Vk(_)));
+    platform::stats().lock().unwrap().backend = if is_vk { 1 } else { 0 };
+    #[cfg(windows)]
+    if is_vk {
+        crate::overlay::tick();
+    }
     platform::stats_update(
         1,
         d2.renderSize.width,
         d2.renderSize.height,
         d2.upscaleSize.width,
         d2.upscaleSize.height,
-        true,
-        false,
-        false,
+        c.use_ours && c.backend.is_some(),
+        c.compare && !c.real.is_null(),
+        !c.real.is_null(),
     );
-    let mut fr = VestaFrameVk::default();
-    let ran = frame_from_ffx_vk(d2, &c.ci, &mut fr) && c.upscaler.dispatch(&fr, false);
-    if ran {
-        let n = c.upscaler.frames();
-        if n == 1 || n % 3600 == 0 {
-            vesta_log(&format!("Vesta SR ran (frame {})\n", n));
+    if c.use_ours && c.backend.is_some() {
+        let cmp = c.compare && !c.real.is_null();
+        if cmp {
+            let mut r = *d2;
+            if c.reset_real {
+                r.reset = true;
+                c.reset_real = false;
+            }
+            if let Some(o) = orig() {
+                (o.dispatch)(&mut c.real, &r.header as *const _ as *const ffx::ffxDispatchDescHeader);
+            }
         }
-        return ffx::FFX_API_RETURN_OK;
+        if let Some(b) = c.backend.as_mut() {
+            b.set_split(cmp);
+        }
+        let ran = match c.backend.as_mut() {
+            Some(Backend::Vk(u)) => {
+                let mut fr = VestaFrameVk::default();
+                frame_from_ffx_vk(d2, &c.ci, &mut fr) && u.dispatch(&fr, switched)
+            }
+            #[cfg(windows)]
+            Some(Backend::Dx12(u)) => {
+                let mut fr = VestaFrame::default();
+                frame_from_ffx_dx12(d2, &c.ci, &mut fr) && u.dispatch(&fr, switched)
+            }
+            None => false,
+        };
+        if ran {
+            let n = match c.backend.as_ref() {
+                Some(b) => b.frames(),
+                None => 0,
+            };
+            if n == 1 || n % 3600 == 0 {
+                vesta_log(&format!("Vesta SR ran (frame {})\n", n));
+            }
+            return ffx::FFX_API_RETURN_OK;
+        }
+        if FAILS.fetch_add(1, Ordering::Relaxed) < 5 {
+            vesta_log(&format!(
+                "Vesta SR could not run this dispatch{}\n",
+                if !c.real.is_null() { ": AMD's FSR instead" } else { "" }
+            ));
+        }
     }
-    if FAILS.fetch_add(1, Ordering::Relaxed) < 5 {
-        vesta_log("Vesta SR could not run this dispatch\n");
+    if c.real.is_null() {
+        return ffx::FFX_API_RETURN_ERROR_RUNTIME_ERROR;
     }
-    ffx::FFX_API_RETURN_ERROR_RUNTIME_ERROR
+    if c.reset_real {
+        c.reset_real = false;
+        let mut r = *d2;
+        r.reset = true;
+        if let Some(o) = orig() {
+            return (o.dispatch)(&mut c.real, &r.header as *const _ as *const ffx::ffxDispatchDescHeader);
+        }
+    }
+    match orig() {
+        Some(o) => (o.dispatch)(&mut c.real, desc),
+        None => ffx::FFX_API_RETURN_ERROR_RUNTIME_ERROR,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    unsafe extern "system" fn no_gdpa(
-        _device: ash::vk::Device,
-        _name: *const c_char,
-    ) -> ash::vk::PFN_vkVoidFunction {
-        None
-    }
-
     #[test]
     fn frame_weight_from_fsr_settings() {
-        let mut c = new_ctx(
-            // (never dispatched: the stub upscaler is fine here)
-            Upscaler::new(
-                ash::vk::Device::null(),
-                ash::vk::PhysicalDevice::null(),
-                no_gdpa,
-                &VestaCreateInfo::default(),
-                &platform::settings(),
-            ),
-            VestaCreateInfo::default(),
-        );
+        let mut c = UpscaleCtx::new(None, std::ptr::null_mut(), VestaCreateInfo::default());
         assert_eq!(frame_weight_of(&c), -1.0);
         c.velocity = 0.5;
         assert_eq!(frame_weight_of(&c), 1.0);

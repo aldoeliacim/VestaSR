@@ -14,3 +14,20 @@ pub mod settings;
 pub mod shaders;
 pub mod types;
 pub mod upscaler;
+
+#[cfg(windows)]
+pub mod fg;
+#[cfg(windows)]
+pub mod ngx;
+#[cfg(windows)]
+pub mod opti_plugin;
+#[cfg(windows)]
+pub mod overlay;
+#[cfg(windows)]
+pub mod shaders_dx12;
+#[cfg(windows)]
+pub mod upscaler_d3d11;
+#[cfg(windows)]
+pub mod upscaler_d3d12;
+#[cfg(windows)]
+pub mod xess;

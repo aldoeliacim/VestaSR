@@ -1,0 +1,39 @@
+; Vesta SR settings, next to the library (libamd_fidelityfx_vk.so on Linux, amd_fidelityfx_vk.dll on Windows).
+; Read when the game starts, and again whenever the host asks for a reload. docs/SETTINGS.md describes every key.
+[vesta]
+; The Vesta SR version these settings were written for (the install scripts update them by it).
+version=0.1.0
+; 1: the game's FSR option renders through Vesta SR. 0: the game's own upscaler, untouched (needs AMD's DLL alongside
+; as <name>.orig.dll, which the install scripts keep).
+enabled=1
+; Sharpness, 0 - 1. At rest: 0 soft, 0.6 the image as reconstructed, 1 sharpened. Moving: sharpened, more the higher.
+sharpness=0.6
+; The weight of each new frame against the accumulated image, 0.25 - 4.
+;   lower (0.5): more persistence - steadier and smoother, slightly blurrier and with more trailing in motion
+;   higher (3): more responsive - crisper in motion, more shimmer and noise
+frame_weight=2.0
+
+; ---- Advanced keys: read from [vesta] like the ones above; the defaults are shown. ----
+; 0: frame_weight as set in this file; 1: frame_weight wins over the weight FSR's settings set (the game's or OptiScaler's).
+frame_weight_override=0
+; 0 off; -1: by the ratio (0.6 up to 2x, 0.45 at 3x); a value 0.1 - 0.9: that value.
+anti_shimmer=-1
+; 0 CAS; 1 RCAS; 2 no sharpening (the sharpening pass is skipped).
+sharpen_mode=0
+; 0 off; 1 - 7: a diagnostic view (2 the new frame's share, 3 the stability, 4 clip / cut / confidence,
+; 5 the reprojection error, 6 the warp, 7 the jitter).
+debug_view=0
+; 0 off; 1: ambient occlusion and a one-bounce global illumination (experimental).
+relight=0
+; -1 or 0: the sharpness in this file; 1: the sharpness the game's upscale call carries, when it enables sharpening.
+game_sharpness=-1
+; The image's tone curve: 2 - 8 points "x,y x,y ..." in [0, 1], increasing in x; 0,0 1,1 is no curve.
+curve=0,0 0.1195,0.08962 0.2516,0.261 0.4858,0.522 1,1
+; 0: no dispatch in the log; N: the first N dispatches (default 3 with [debug] enabled, else 0).
+; log_dispatches=3
+
+[debug]
+; 1: vesta.log describes the first upscales in full (the first 3 dispatches). 0: none, unless log_dispatches says otherwise.
+enabled=0
+; 1: a small pink Vesta face in the top-left corner while Vesta SR upscales.
+indicator=0

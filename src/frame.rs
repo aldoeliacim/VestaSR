@@ -1,12 +1,16 @@
-//! An FSR 3.1 upscale dispatch as a `VestaFrameVk`, and the format and layout helpers it shares
-//! with the upscaler: `is_depth`, `has_stencil`, `vk_format`, `float_format`, `sharpen_variant`,
-//! `vk_layout`.
+//! An FSR 3.1 upscale dispatch as a `VestaFrameVk` (Vulkan) or a `VestaFrame` (D3D12), and the
+//! format and layout helpers the upscalers share: `is_depth`, `has_stencil`, `vk_format`,
+//! `float_format`, `sharpen_variant`, `vk_layout`; `view_format`, `float_format_dxgi`,
+//! `d3d_state`.
 
 use ash::vk;
 use ash::vk::Handle;
 
 use crate::ffx;
 use crate::types::{VestaCreateInfo, VestaFrameVk, VestaImageVk};
+
+#[cfg(windows)]
+use crate::types::VestaFrame;
 
 /// A depth format (viewed through its depth aspect).
 pub fn is_depth(f: vk::Format) -> bool {
@@ -200,6 +204,165 @@ pub fn frame_from_ffx_vk(d: &ffx::ffxDispatchDescUpscale, ci: &VestaCreateInfo, 
     let display_mv = (ci.flags & ffx::FFX_UPSCALE_ENABLE_DISPLAY_RESOLUTION_MOTION_VECTORS) != 0;
     f.mvRes[0] = if display_mv { f.ow as f32 } else { f.rw as f32 };
     f.mvRes[1] = if display_mv { f.oh as f32 } else { f.rh as f32 };
+    f.mvToUv[0] = d.motionVectorScale.x / f.mvRes[0];
+    f.mvToUv[1] = d.motionVectorScale.y / f.mvRes[1];
+    f.jitteredMv = (ci.flags & ffx::FFX_UPSCALE_ENABLE_MOTION_VECTORS_JITTER_CANCELLATION) != 0;
+    f.depthInverted = (ci.flags & ffx::FFX_UPSCALE_ENABLE_DEPTH_INVERTED) != 0;
+    f.hdr = (ci.flags & ffx::FFX_UPSCALE_ENABLE_HIGH_DYNAMIC_RANGE) != 0;
+    f.preExposure = if d.preExposure > 0.0 { d.preExposure } else { 1.0 };
+    f.fovY = d.cameraFovAngleVertical;
+    f.zNear = d.cameraNear;
+    f.zFar = d.cameraFar;
+    f.metersPerUnit = d.viewSpaceToMetersFactor;
+    f.reset = d.reset;
+    true
+}
+
+// ---- D3D12 ----
+
+/// A typed format to view a (possibly typeless, sRGB or depth) resource with (the original's
+/// `dxgi_formats.h` `view_format`).
+#[cfg(windows)]
+pub fn view_format(
+    f: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT,
+    uav: bool,
+) -> windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT {
+    use windows::Win32::Graphics::Dxgi::Common::*;
+    match f {
+        DXGI_FORMAT_R32G32B32A32_TYPELESS => DXGI_FORMAT_R32G32B32A32_FLOAT,
+        DXGI_FORMAT_R16G16B16A16_TYPELESS => DXGI_FORMAT_R16G16B16A16_FLOAT,
+        DXGI_FORMAT_R32G32_TYPELESS => DXGI_FORMAT_R32G32_FLOAT,
+        DXGI_FORMAT_R10G10B10A2_TYPELESS => DXGI_FORMAT_R10G10B10A2_UNORM,
+        DXGI_FORMAT_R8G8B8A8_TYPELESS => DXGI_FORMAT_R8G8B8A8_UNORM,
+        DXGI_FORMAT_R8G8B8A8_UNORM_SRGB => {
+            if uav {
+                DXGI_FORMAT_R8G8B8A8_UNORM
+            } else {
+                f
+            }
+        }
+        DXGI_FORMAT_B8G8R8A8_TYPELESS => DXGI_FORMAT_B8G8R8A8_UNORM,
+        DXGI_FORMAT_B8G8R8A8_UNORM_SRGB => {
+            if uav {
+                DXGI_FORMAT_B8G8R8A8_UNORM
+            } else {
+                f
+            }
+        }
+        DXGI_FORMAT_R16G16_TYPELESS => DXGI_FORMAT_R16G16_FLOAT,
+        DXGI_FORMAT_R32_TYPELESS => DXGI_FORMAT_R32_FLOAT,
+        DXGI_FORMAT_D32_FLOAT => DXGI_FORMAT_R32_FLOAT,
+        DXGI_FORMAT_R32G8X24_TYPELESS | DXGI_FORMAT_D32_FLOAT_S8X24_UINT => {
+            DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS
+        }
+        DXGI_FORMAT_R24G8_TYPELESS | DXGI_FORMAT_D24_UNORM_S8_UINT => {
+            DXGI_FORMAT_R24_UNORM_X8_TYPELESS
+        }
+        DXGI_FORMAT_R16_TYPELESS | DXGI_FORMAT_D16_UNORM => DXGI_FORMAT_R16_UNORM,
+        DXGI_FORMAT_R8_TYPELESS => DXGI_FORMAT_R8_UNORM,
+        DXGI_FORMAT_R8G8_TYPELESS => DXGI_FORMAT_R8G8_UNORM,
+        _ => f,
+    }
+}
+
+/// A float colour format: values above 1 (HDR) (the original's `dxgi_formats.h` `float_format`).
+#[cfg(windows)]
+pub fn float_format_dxgi(f: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT) -> bool {
+    use windows::Win32::Graphics::Dxgi::Common::*;
+    matches!(
+        view_format(f, false),
+        DXGI_FORMAT_R32G32B32A32_FLOAT
+            | DXGI_FORMAT_R32G32B32_FLOAT
+            | DXGI_FORMAT_R16G16B16A16_FLOAT
+            | DXGI_FORMAT_R11G11B10_FLOAT
+            | DXGI_FORMAT_R9G9B9E5_SHAREDEXP
+    )
+}
+
+/// FidelityFX's resource state as D3D12's (the original's `d3d_state`).
+#[cfg(windows)]
+pub fn d3d_state(s: u32) -> windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_STATES {
+    use crate::ffx::*;
+    use windows::Win32::Graphics::Direct3D12::*;
+    match s {
+        FFX_API_RESOURCE_STATE_COMMON => D3D12_RESOURCE_STATE_COMMON,
+        FFX_API_RESOURCE_STATE_UNORDERED_ACCESS => D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+        FFX_API_RESOURCE_STATE_COMPUTE_READ => D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+        FFX_API_RESOURCE_STATE_PIXEL_READ => D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+        FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ => {
+            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE
+        }
+        FFX_API_RESOURCE_STATE_COPY_SRC => D3D12_RESOURCE_STATE_COPY_SOURCE,
+        FFX_API_RESOURCE_STATE_COPY_DEST => D3D12_RESOURCE_STATE_COPY_DEST,
+        FFX_API_RESOURCE_STATE_GENERIC_READ => D3D12_RESOURCE_STATE_GENERIC_READ,
+        FFX_API_RESOURCE_STATE_INDIRECT_ARGUMENT => D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT,
+        FFX_API_RESOURCE_STATE_PRESENT => D3D12_RESOURCE_STATE_PRESENT,
+        FFX_API_RESOURCE_STATE_RENDER_TARGET => D3D12_RESOURCE_STATE_RENDER_TARGET,
+        _ => D3D12_RESOURCE_STATE_COMMON,
+    }
+}
+
+/// A resource's description, borrowed without touching its reference count (a null resource: zeroed).
+#[cfg(windows)]
+fn d3d_desc_of(p: *mut core::ffi::c_void) -> windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_DESC {
+    use windows::core::Interface;
+    use windows::Win32::Graphics::Direct3D12::*;
+    if p.is_null() {
+        return D3D12_RESOURCE_DESC::default();
+    }
+    let r = core::mem::ManuallyDrop::new(unsafe { ID3D12Resource::from_raw(p) });
+    unsafe { r.GetDesc() }
+}
+
+/// An FSR 3.1 upscale dispatch (D3D12 backend) as a `VestaFrame` (false: a resource missing).
+#[cfg(windows)]
+pub fn frame_from_ffx_dx12(d: &ffx::ffxDispatchDescUpscale, ci: &VestaCreateInfo, f: &mut VestaFrame) -> bool {
+    *f = VestaFrame::default();
+    f.cl = d.commandList;
+    f.color.resource = d.color.resource;
+    f.depth.resource = d.depth.resource;
+    f.mv.resource = d.motionVectors.resource;
+    f.exposure.resource = d.exposure.resource;
+    f.reactive.resource = d.reactive.resource;
+    f.output.resource = d.output.resource;
+    if f.cl.is_null()
+        || f.color.resource.is_null()
+        || f.depth.resource.is_null()
+        || f.mv.resource.is_null()
+        || f.output.resource.is_null()
+    {
+        return false;
+    }
+    f.color.state = d3d_state(d.color.state);
+    f.depth.state = d3d_state(d.depth.state);
+    f.mv.state = d3d_state(d.motionVectors.state);
+    f.exposure.state = d3d_state(d.exposure.state);
+    f.reactive.state = d3d_state(d.reactive.state);
+    f.output.state = d3d_state(d.output.state);
+    // (the resources' formats from their descriptions, as the game made them: typeless, sRGB or depth are
+    // viewed through `view_format` when written as descriptors)
+    f.color.format = d3d_desc_of(f.color.resource).Format;
+    f.depth.format = d3d_desc_of(f.depth.resource).Format;
+    f.mv.format = d3d_desc_of(f.mv.resource).Format;
+    f.output.format = d3d_desc_of(f.output.resource).Format;
+    f.exposure.format = d3d_desc_of(f.exposure.resource).Format;
+    f.reactive.format = d3d_desc_of(f.reactive.resource).Format;
+    let cd = d3d_desc_of(f.color.resource);
+    let od = d3d_desc_of(f.output.resource);
+    f.rw = if d.renderSize.width != 0 { d.renderSize.width } else { cd.Width as u32 };
+    f.rh = if d.renderSize.height != 0 { d.renderSize.height } else { cd.Height };
+    f.ow = if d.upscaleSize.width != 0 { d.upscaleSize.width } else { ci.maxUpscaleW };
+    f.oh = if d.upscaleSize.height != 0 { d.upscaleSize.height } else { ci.maxUpscaleH };
+    if f.ow == 0 || f.oh == 0 {
+        f.ow = od.Width as u32;
+        f.oh = od.Height;
+    }
+    f.jitX = d.jitterOffset.x;
+    f.jitY = d.jitterOffset.y;
+    let display_mv = (ci.flags & ffx::FFX_UPSCALE_ENABLE_DISPLAY_RESOLUTION_MOTION_VECTORS) != 0;
+    f.mvRes[0] = if display_mv { f.ow as f32 } else { f.rw as f32 };
+    f.mvRes[1] = if display_mv { f.oh as f32 } else { f.rh as f32 };
+    // (FSR: the previous uv = uv + mv x scale / the vectors' resolution)
     f.mvToUv[0] = d.motionVectorScale.x / f.mvRes[0];
     f.mvToUv[1] = d.motionVectorScale.y / f.mvRes[1];
     f.jitteredMv = (ci.flags & ffx::FFX_UPSCALE_ENABLE_MOTION_VECTORS_JITTER_CANCELLATION) != 0;

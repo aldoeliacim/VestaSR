@@ -1,0 +1,35 @@
+//! The D3D12 shaders: the DXIL blobs compiled from `shaders/*.hlsl` (see
+//! `scripts/build-shaders-dx12.sh`), embedded as they are.
+
+pub const AOATROUS: &[u8] = include_bytes!("shaders_dxil/aoatrous.dxil");
+pub const AOCACAO: &[u8] = include_bytes!("shaders_dxil/aocacao.dxil");
+pub const AOCACAO2: &[u8] = include_bytes!("shaders_dxil/aocacao2.dxil");
+pub const AOCOMPOSE: &[u8] = include_bytes!("shaders_dxil/aocompose.dxil");
+pub const AOCURVE: &[u8] = include_bytes!("shaders_dxil/aocurve.dxil");
+pub const AOFILTER: &[u8] = include_bytes!("shaders_dxil/aofilter.dxil");
+pub const AOLOCAL: &[u8] = include_bytes!("shaders_dxil/aolocal.dxil");
+pub const AOLUT: &[u8] = include_bytes!("shaders_dxil/aolut.dxil");
+pub const AOMAIN16: &[u8] = include_bytes!("shaders_dxil/aomain16.dxil");
+pub const AOMAIN16H: &[u8] = include_bytes!("shaders_dxil/aomain16h.dxil");
+pub const AOMIPALL: &[u8] = include_bytes!("shaders_dxil/aomipall.dxil");
+pub const AOPREP: &[u8] = include_bytes!("shaders_dxil/aoprep.dxil");
+pub const AORECON: &[u8] = include_bytes!("shaders_dxil/aorecon.dxil");
+pub const AOTEMPORAL: &[u8] = include_bytes!("shaders_dxil/aotemporal.dxil");
+pub const CONVERT: &[u8] = include_bytes!("shaders_dxil/convert.dxil");
+pub const FG_FIELD: &[u8] = include_bytes!("shaders_dxil/fg_field.dxil");
+pub const FG_SPLAT: &[u8] = include_bytes!("shaders_dxil/fg_splat.dxil");
+pub const FG_SPLAT_MOTION: &[u8] = include_bytes!("shaders_dxil/fg_splat_motion.dxil");
+pub const FG_WARP: &[u8] = include_bytes!("shaders_dxil/fg_warp.dxil");
+pub const MOTION: &[u8] = include_bytes!("shaders_dxil/motion.dxil");
+pub const OV_PS: &[u8] = include_bytes!("shaders_dxil/ov_ps.dxil");
+pub const OV_VS: &[u8] = include_bytes!("shaders_dxil/ov_vs.dxil");
+pub const SHARPEN: &[u8] = include_bytes!("shaders_dxil/sharpen.dxil");
+pub const SHARPEN16: &[u8] = include_bytes!("shaders_dxil/sharpen16.dxil");
+pub const UPSCALE: &[u8] = include_bytes!("shaders_dxil/upscale.dxil");
+pub const UPSCALE16: &[u8] = include_bytes!("shaders_dxil/upscale16.dxil");
+pub const UPSCALE16_AS: &[u8] = include_bytes!("shaders_dxil/upscale16_as.dxil");
+pub const UPSCALE16_AS_FM: &[u8] = include_bytes!("shaders_dxil/upscale16_as_fm.dxil");
+pub const UPSCALE16_FM: &[u8] = include_bytes!("shaders_dxil/upscale16_fm.dxil");
+pub const UPSCALE_AS: &[u8] = include_bytes!("shaders_dxil/upscale_as.dxil");
+pub const UPSCALE_AS_FM: &[u8] = include_bytes!("shaders_dxil/upscale_as_fm.dxil");
+pub const UPSCALE_FM: &[u8] = include_bytes!("shaders_dxil/upscale_fm.dxil");

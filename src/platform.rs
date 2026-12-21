@@ -23,6 +23,18 @@ pub const VESTA_VERSION_NAME: &str = concat!("Vesta SR ", env!("CARGO_PKG_VERSIO
 pub struct VestaConfig {
     /// false: the game's own upscaler, untouched.
     pub enabled: bool,
+    /// `[debug] enabled`: the log in full, the toggle key and the debug lines.
+    pub debug: bool,
+    /// The key that switches between Vesta SR and the game's own upscaler (0: none).
+    pub toggleKey: i32,
+    /// The key that reads `vesta.ini` again while playing (0: none).
+    pub reloadKey: i32,
+    /// The key that toggles the comparison (0: none).
+    pub compareKey: i32,
+    /// The key that opens the in-game menu (0: none).
+    pub menuKey: i32,
+    /// 1: Vesta SR's in-between images for a frame generation context.
+    pub frameGen: i32,
     /// `log_dispatches`: the first N dispatches are logged in full.
     pub logDispatches: i32,
     /// `log_passes`: each pass's GPU time.
@@ -43,6 +55,12 @@ impl Default for VestaConfig {
     fn default() -> Self {
         Self {
             enabled: true,
+            debug: false,
+            toggleKey: 0x79,
+            reloadKey: 0x78,
+            compareKey: 0,
+            menuKey: 0x76,
+            frameGen: 0,
             logDispatches: 3,
             logPasses: false,
             compare: false,
@@ -139,6 +157,13 @@ pub fn set_settings(s: &VestaSettings) {
 static REQ_RELOAD: AtomicBool = AtomicBool::new(false);
 static MENU_CHANGED: AtomicBool = AtomicBool::new(false);
 
+/// A key held right now (Windows: `GetAsyncKeyState`'s high bit; elsewhere false).
+#[cfg(windows)]
+pub fn key_down(vk: i32) -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+    unsafe { (GetAsyncKeyState(vk) as u16 & 0x8000) != 0 }
+}
+
 /// `vesta.ini` read again by the next upscale.
 pub fn request_reload() {
     REQ_RELOAD.store(true, Ordering::SeqCst);
@@ -147,6 +172,17 @@ pub fn request_reload() {
 /// `vesta.ini` was asked to be read again: read it now. True: read again or the settings were
 /// changed outright (the original's `poll_reload`).
 pub fn poll_reload() -> bool {
+    #[cfg(windows)]
+    {
+        // (the reload key: a key press, edge-detected; the original's `poll_reload`)
+        static DOWN: AtomicBool = AtomicBool::new(false);
+        let k = config().reloadKey;
+        let now = k != 0 && key_down(k);
+        let was = DOWN.swap(now, Ordering::SeqCst);
+        if now && !was {
+            REQ_RELOAD.store(true, Ordering::SeqCst);
+        }
+    }
     let pressed = REQ_RELOAD.swap(false, Ordering::SeqCst);
     if pressed {
         log::vesta_log("reload: vesta.ini\n");
@@ -166,9 +202,26 @@ pub fn stats_update(api: i32, rw: u32, rh: u32, ow: u32, oh: u32, active: bool, 
     st.active = active;
     st.compare = compare;
     st.hasReal = hasReal;
+    st.lastQpc = now_qpc();
+}
+
+/// The clock the stats are stamped with: `CLOCK_MONOTONIC` (ns) on Unix, `QueryPerformanceCounter`
+/// on Windows.
+#[cfg(unix)]
+fn now_qpc() -> i64 {
     let mut ts: libc::timespec = unsafe { std::mem::zeroed() };
     unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
-    st.lastQpc = ts.tv_sec as i64 * 1_000_000_000 + ts.tv_nsec as i64;
+    ts.tv_sec as i64 * 1_000_000_000 + ts.tv_nsec as i64
+}
+
+#[cfg(windows)]
+fn now_qpc() -> i64 {
+    use windows::Win32::System::Performance::QueryPerformanceCounter;
+    let mut c = 0i64;
+    unsafe {
+        let _ = QueryPerformanceCounter(&mut c);
+    }
+    c
 }
 
 /// C's `%g` for a float: six significant digits, trailing zeros gone — the numbers in the log.
@@ -332,6 +385,12 @@ pub fn load_config() {
     let debug = ini.num("debug", "enabled", 0) != 0;
     let mut c = VestaConfig::default();
     c.enabled = I("enabled", 1) != 0;
+    c.debug = debug;
+    c.toggleKey = if debug { strtol0(&ini.str("vesta", "toggle_key", "0x79")) as i32 } else { 0 };
+    c.reloadKey = strtol0(&ini.str("vesta", "reload_key", "0x78")) as i32;
+    c.compareKey = strtol0(&ini.str("vesta", "compare_key", "0")) as i32;
+    c.menuKey = strtol0(&ini.str("vesta", "menu_key", "0x76")) as i32;
+    c.frameGen = I("frame_gen", 0) as i32;
     c.logDispatches = I("log_dispatches", if debug { 3 } else { 0 }) as i32;
     c.logPasses = I("log_passes", 0) != 0;
     let mut s = VestaSettings::default();
@@ -449,10 +508,26 @@ pub fn load_config() {
     ));
 }
 
-/// The shared object's own folder (from `dladdr` on a symbol in it): the log and `vesta.ini` sit
-/// next to it. Then the configuration is read and the version logged (the original's
-/// `init`).
+/// The shared object's own folder (from `dladdr` on a symbol in it, or `GetModuleFileName` on
+/// Windows): the log and `vesta.ini` sit next to it. Then the configuration is read and the
+/// version logged (the original's `init`).
 pub fn init() {
+    let dir = self_dir();
+    let _ = DIR.set(dir.clone());
+    log::open(&dir, "vesta");
+    load_config();
+    log::vesta_log(&format!("{} loaded from {}\n", VESTA_VERSION_NAME, dir));
+}
+
+/// Runs `init` once (the Windows DLL has no DllMain body here; every exported call enters through
+/// `ensure_init`).
+pub fn ensure_init() {
+    static ONCE: OnceLock<()> = OnceLock::new();
+    ONCE.get_or_init(|| init());
+}
+
+#[cfg(unix)]
+fn self_dir() -> String {
     let mut dir = String::new();
     unsafe {
         let mut info: libc::Dl_info = std::mem::zeroed();
@@ -463,10 +538,19 @@ pub fn init() {
             }
         }
     }
-    let _ = DIR.set(dir.clone());
-    log::open(&dir, "vesta");
-    load_config();
-    log::vesta_log(&format!("{} loaded from {}\n", VESTA_VERSION_NAME, dir));
+    dir
+}
+
+#[cfg(windows)]
+fn self_dir() -> String {
+    use windows::Win32::System::LibraryLoader::GetModuleFileNameW;
+    let mut buf = [0u16; 4096];
+    let n = unsafe { GetModuleFileNameW(None, &mut buf) } as usize;
+    let p = String::from_utf16_lossy(&buf[..n.min(buf.len())]);
+    match p.rfind('\\') {
+        Some(i) => p[..=i].to_string(),
+        None => String::new(),
+    }
 }
 
 // (the DLL's DllMain on Windows: the log, vesta.ini and its defaults when the provider is loaded)
