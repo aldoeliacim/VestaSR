@@ -3146,7 +3146,7 @@ mod loader {
         }
         let exports = xess.as_ref().and_then(|p| pe_exports(p));
         let _ = XESS_EXPORTS.set(exports);
-        let ini = find_next(&[INI, "..\\vesta.ini.example", "..\\vesta.ini"]);
+        let ini = find_next(&[INI, "vesta.ini.example", "..\\vesta.ini.example", "..\\vesta.ini"]);
         let version = dll.as_ref().and_then(|d| vesta_version(d));
         app.version = version.clone();
         app.dll = dll.clone();
