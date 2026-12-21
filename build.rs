@@ -71,24 +71,72 @@ const XESS_FORWARDS: &[&str] = &[
     "xessVKInit",
 ];
 
+fn vctool(name: &str) -> Option<PathBuf> {
+    let vswhere = std::path::Path::new(r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe");
+    if !vswhere.exists() {
+        return None;
+    }
+    let out = std::process::Command::new(vswhere)
+        .args([
+            "-latest",
+            "-products",
+            "*",
+            "-requires",
+            "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+            "-find",
+            &format!(r"VC\Tools\MSVC\**\bin\Hostx64\x64\{name}"),
+        ])
+        .output()
+        .ok()?;
+    let s = String::from_utf8_lossy(&out.stdout);
+    let p = s.lines().next()?.trim().to_string();
+    if p.is_empty() {
+        None
+    } else {
+        Some(PathBuf::from(p))
+    }
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
-    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("vesta_xess_forward.def");
-    let mut def = String::from("LIBRARY amd_fidelityfx_vk.dll\nEXPORTS\n");
-    for n in XESS_FORWARDS {
-        def.push_str(&format!("  {}=libxess_orig.{}\n", n, n));
+    let outdir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    let def = outdir.join("vesta_xess_forward.def");
+    let mut s = String::from("EXPORTS\n");
+    for (i, n) in XESS_FORWARDS.iter().enumerate() {
+        s.push_str(&format!("  {} = libxess_orig.dll.{} @{}\n", n, n, i + 1));
     }
-    std::fs::write(&out, def).unwrap();
+    std::fs::write(&def, s).unwrap();
     let env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
     if env == "msvc" {
-        // link.exe may resolve the forward target module at link time: an empty placeholder is enough
-        std::fs::write(out.parent().unwrap().join("libxess_orig.dll"), b"").unwrap();
-        println!("cargo:rustc-cdylib-link-arg=/DEF:{}", out.display());
-        println!("cargo:rustc-cdylib-link-arg=/LIBPATH:{}", out.parent().unwrap().display());
+        // link.exe looks the forwarded name up: an import library of libxess_orig.dll (made with the
+        // MSVC lib.exe, from a .def of the same names and ordinals) gives it the symbols.
+        println!("cargo:rustc-cdylib-link-arg=/DEF:{}", def.display());
+        if let Some(libexe) = vctool("lib.exe") {
+            let impl_def = outdir.join("libxess_orig_impl.def");
+            let impl_lib = outdir.join("libxess_orig_impl.lib");
+            let mut s = String::from("LIBRARY libxess_orig.dll\nEXPORTS\n");
+            for (i, n) in XESS_FORWARDS.iter().enumerate() {
+                s.push_str(&format!("  {} @{}\n", n, i + 1));
+            }
+            std::fs::write(&impl_def, s).unwrap();
+            let ok = std::process::Command::new(&libexe)
+                .args([
+                    "/nologo",
+                    "/machine:x64",
+                    &format!("/def:{}", impl_def.display()),
+                    &format!("/out:{}", impl_lib.display()),
+                ])
+                .status()
+                .map(|st| st.success())
+                .unwrap_or(false);
+            if ok {
+                println!("cargo:rustc-cdylib-link-arg={}", impl_lib.display());
+            }
+        }
     } else {
-        println!("cargo:rustc-cdylib-link-arg={}", out.display());
+        println!("cargo:rustc-cdylib-link-arg={}", def.display());
     }
 }
