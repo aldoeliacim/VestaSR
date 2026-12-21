@@ -79,12 +79,15 @@ fn main() {
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("vesta_xess_forward.def");
     let mut def = String::from("LIBRARY amd_fidelityfx_vk.dll\nEXPORTS\n");
     for n in XESS_FORWARDS {
-        def.push_str(&format!("  {} = libxess_orig.dll.{}\n", n, n));
+        def.push_str(&format!("  {}=libxess_orig.{}\n", n, n));
     }
     std::fs::write(&out, def).unwrap();
     let env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
     if env == "msvc" {
+        // link.exe may resolve the forward target module at link time: an empty placeholder is enough
+        std::fs::write(out.parent().unwrap().join("libxess_orig.dll"), b"").unwrap();
         println!("cargo:rustc-cdylib-link-arg=/DEF:{}", out.display());
+        println!("cargo:rustc-cdylib-link-arg=/LIBPATH:{}", out.parent().unwrap().display());
     } else {
         println!("cargo:rustc-cdylib-link-arg={}", out.display());
     }
