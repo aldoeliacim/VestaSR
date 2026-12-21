@@ -15,7 +15,9 @@
 
 Vesta SR takes the FSR 3.1 upscaler's place inside a game: the game loads `libamd_fidelityfx_vk.so`
 (Linux) or `amd_fidelityfx_vk.dll` (Windows) where it expects its FidelityFX API provider, and its
-scene comes out upscaled by Vesta SR's own temporal upscaler — no game change, no wrapper.
+scene comes out upscaled by Vesta SR's own temporal upscaler — no game change, no wrapper. The same
+Windows DLL also serves as `amd_fidelityfx_dx12.dll` (DirectX 12), `nvngx.dll` (DLSS's place on
+DirectX 11) and `libxess.dll` (XeSS's place on DirectX 12).
 
 It started from Qualcomm's **Snapdragon Game Super Resolution 2** (GSR 2), a light upscaler made
 for phones, reworked for PC games: dense foliage, fast camera turns, high ratios.
@@ -33,9 +35,20 @@ for phones, reworked for PC games: dense foliage, fast camera turns, high ratios
 
 ## Status
 
-The Vulkan upscaler and its FidelityFX API provider are implemented: FSR 3.1 upscale contexts, the
-upscaler's queries, `vesta.ini`, the log, and the upscaler's passes — convert, motion, upscale,
-sharpen — plus the experimental Relight ambient occlusion / GI passes.
+- **FidelityFX API provider** — D3D12 (Windows) and Vulkan upscale contexts: `ffxCreateContext`,
+  `ffxConfigure`, `ffxQuery`, `ffxDispatch`, `ffxDestroyContext`, the FSR 3.1 quality and jitter
+  queries, the version queries, `vesta.ini` and the log. With AMD's DLL alongside
+  (`<name>.orig.dll`) the rest of the effects go to it, and the toggle/compare keys switch between
+  the two.
+- **Upscalers** — D3D12 (DXIL, SM 6.0 with native 16-bit 6.2 variants), Vulkan (SPIR-V) and D3D11
+  (SM 5.0, compiled with `D3DCompile` at run time): convert, motion, upscale, sharpen, plus the
+  experimental Relight ambient occlusion / GI passes on D3D12 and Vulkan.
+- **XeSS proxy** — `xessD3D12*` exports in place of Intel's `libxess.dll`.
+- **NGX shim** — `NVSDK_NGX_D3D11_*` exports: DLSS's runtime on DirectX 11 (via OptiScaler).
+- **Frame generation** — Vesta SR's own in-between images in a frame generation context.
+- **F7 overlay** — the in-game menu (settings, debug views, performance graph), drawn into the
+  game's frame on D3D12 or in a layered window of its own.
+- **OptiScaler plugin** — `OptiPluginInit`: Vesta SR's own tab in OptiScaler's menu.
 
 The output is verified against the reference implementation: the same output hash from the FFX API
 harness on an Intel Arc B580 (Mesa Vulkan 1.4):
@@ -52,8 +65,12 @@ harness on an Intel Arc B580 (Mesa Vulkan 1.4):
 cargo build --release
 ```
 
-writes `target/release/libamd_fidelityfx_vk.so`. Needs Rust 1.85 or newer; the tests need a Vulkan
-1.1 device.
+writes `target/release/libamd_fidelityfx_vk.so` (Linux) or `amd_fidelityfx_vk.dll` (Windows). Needs
+Rust 1.85 or newer; the tests need a Vulkan 1.1 device.
+
+The D3D12 shaders (DXIL) are compiled from `shaders/*.hlsl` by `scripts/build-shaders-dx12.sh`
+(needs `dxc`; the blobs are committed under `src/shaders_dxil/`). The D3D11 shaders are compiled at
+run time with the system's `D3DCompile`.
 
 ```sh
 cargo test --release   # 14 tests: FFX ABI layouts, settings defaults, formatters, shader blobs
