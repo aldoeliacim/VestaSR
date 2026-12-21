@@ -49,6 +49,7 @@ jobs:
           mkdir -p "$w" "$l"
           cp dist/vesta-windows/amd_fidelityfx_vk.dll dist/vesta-windows/vesta-loader.exe \
              README.md LICENSE vesta.ini.example "$w"/
+          cp "$w/amd_fidelityfx_vk.dll" "$w/libxess.dll"   # the XeSS proxy name the loader installs as
           cp -r docs scripts "$w"/
           cp dist/vesta-linux/libamd_fidelityfx_vk.so README.md LICENSE vesta.ini.example "$l"/
           cp -r docs scripts "$l"/
