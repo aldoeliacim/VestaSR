@@ -54,13 +54,14 @@ jobs:
           cp -r docs scripts "$l"/
           (cd pack && zip -qr "VestaSR-$tag-windows.zip" "VestaSR-$tag-windows" && tar czf "VestaSR-$tag-linux.tar.gz" "VestaSR-$tag-linux")
           cp pack/VestaSR-$tag-windows.zip pack/VestaSR-$tag-linux.tar.gz .
+          sha256sum "VestaSR-$tag-windows.zip" "VestaSR-$tag-linux.tar.gz" > SHA256SUMS.txt
       - name: publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="$GITHUB_REF_NAME"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "VestaSR-$tag-windows.zip" "VestaSR-$tag-linux.tar.gz" --clobber
+            gh release upload "$tag" "VestaSR-$tag-windows.zip" "VestaSR-$tag-linux.tar.gz" SHA256SUMS.txt --clobber
           else
-            gh release create "$tag" "VestaSR-$tag-windows.zip" "VestaSR-$tag-linux.tar.gz" --title "VestaSR ${tag#v}" --generate-notes
+            gh release create "$tag" "VestaSR-$tag-windows.zip" "VestaSR-$tag-linux.tar.gz" SHA256SUMS.txt --title "VestaSR ${tag#v}" --generate-notes
           fi
