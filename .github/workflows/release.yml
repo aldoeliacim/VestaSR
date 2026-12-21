@@ -48,9 +48,10 @@ jobs:
           l="pack/VestaSR-$tag-linux"
           mkdir -p "$w" "$l"
           cp dist/vesta-windows/amd_fidelityfx_vk.dll dist/vesta-windows/vesta-loader.exe \
-             README.md LICENSE vesta.ini.example docs/SETTINGS.md docs/ARCHITECTURE.md scripts "$w"/
-          cp dist/vesta-linux/libamd_fidelityfx_vk.so README.md LICENSE vesta.ini.example docs/SETTINGS.md scripts "$l"/
-          cp -r docs "$w"/ 2>/dev/null || true
+             README.md LICENSE vesta.ini.example "$w"/
+          cp -r docs scripts "$w"/
+          cp dist/vesta-linux/libamd_fidelityfx_vk.so README.md LICENSE vesta.ini.example "$l"/
+          cp -r docs scripts "$l"/
           (cd pack && zip -qr "VestaSR-$tag-windows.zip" "VestaSR-$tag-windows" && tar czf "VestaSR-$tag-linux.tar.gz" "VestaSR-$tag-linux")
           cp pack/VestaSR-$tag-windows.zip pack/VestaSR-$tag-linux.tar.gz .
       - name: publish
