@@ -84,7 +84,11 @@ fn main() {
     std::fs::write(&out, def).unwrap();
     let env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
     if env == "msvc" {
-        println!("cargo:rustc-cdylib-link-arg=/DEF:{}", out.display());
+        // link.exe read the .def entries with "=" as unresolved symbols; its /EXPORT option takes
+        // forwarders (entryname=otherdll.name) directly.
+        for n in XESS_FORWARDS {
+            println!("cargo:rustc-cdylib-link-arg=/EXPORT:{}=libxess_orig.{}", n, n);
+        }
     } else {
         println!("cargo:rustc-cdylib-link-arg={}", out.display());
     }
