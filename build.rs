@@ -87,7 +87,7 @@ fn main() {
         // link.exe read the .def entries with "=" as unresolved symbols; its /EXPORT option takes
         // forwarders (entryname=otherdll.name) directly.
         for n in XESS_FORWARDS {
-            println!("cargo:rustc-cdylib-link-arg=/EXPORT:{}=libxess_orig.{}", n, n);
+            println!("cargo:rustc-cdylib-link-arg=/EXPORT:{}=libxess_orig.dll.{}", n, n);
         }
     } else {
         println!("cargo:rustc-cdylib-link-arg={}", out.display());
