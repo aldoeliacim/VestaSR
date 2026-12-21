@@ -1,0 +1,65 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            artifact: vesta-linux
+            files: |
+              target/release/libamd_fidelityfx_vk.so
+          - os: windows-latest
+            artifact: vesta-windows
+            files: |
+              target/release/amd_fidelityfx_vk.dll
+              target/release/vesta-loader.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.files }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: pack
+        run: |
+          set -eu
+          tag="$GITHUB_REF_NAME"
+          w="pack/VestaSR-$tag-windows"
+          l="pack/VestaSR-$tag-linux"
+          mkdir -p "$w" "$l"
+          cp dist/vesta-windows/amd_fidelityfx_vk.dll dist/vesta-windows/vesta-loader.exe \
+             README.md LICENSE vesta.ini.example docs/SETTINGS.md docs/ARCHITECTURE.md scripts "$w"/
+          cp dist/vesta-linux/libamd_fidelityfx_vk.so README.md LICENSE vesta.ini.example docs/SETTINGS.md scripts "$l"/
+          cp -r docs "$w"/ 2>/dev/null || true
+          (cd pack && zip -qr "VestaSR-$tag-windows.zip" "VestaSR-$tag-windows" && tar czf "VestaSR-$tag-linux.tar.gz" "VestaSR-$tag-linux")
+          cp pack/VestaSR-$tag-windows.zip pack/VestaSR-$tag-linux.tar.gz .
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "VestaSR-$tag-windows.zip" "VestaSR-$tag-linux.tar.gz" --clobber
+          else
+            gh release create "$tag" "VestaSR-$tag-windows.zip" "VestaSR-$tag-linux.tar.gz" --title "Vesta SR ${tag#v}" --generate-notes
+          fi
