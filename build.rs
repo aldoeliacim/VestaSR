@@ -79,7 +79,7 @@ fn main() {
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("vesta_xess_forward.def");
     let mut def = String::from("EXPORTS\n");
     for n in XESS_FORWARDS {
-        def.push_str(&format!("{} = libxess_orig.{}\n", n, n));
+        def.push_str(&format!("{}=libxess_orig.{}\n", n, n));
     }
     std::fs::write(&out, def).unwrap();
     let env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
