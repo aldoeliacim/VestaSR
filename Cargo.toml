@@ -1,0 +1,21 @@
+[package]
+name = "vesta-sr"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license-file = "LICENSE"
+description = "Vesta SR: a temporal super-resolution upscaler, as a FidelityFX API provider"
+repository = "https://github.com/aldoeliacim/VestaSR"
+
+[lib]
+name = "amd_fidelityfx_vk"
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+lto = true
+codegen-units = 1
+
+[dependencies]
+ash = "0.38"
+libloading = "0.8"
+libc = "0.2"
