@@ -1,24 +1,24 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-// Vesta SR Loader: a small window that installs Vesta SR into a game - install.ps1's job without PowerShell - in place
+// VestaSR Loader: a small window that installs VestaSR into a game - install.ps1's job without PowerShell - in place
 // of its FSR or of its XeSS (libxess.dll, for games whose FSR can't be reached).
 //   Pick the game's folder (or one of the Steam games found), and it looks below it for the FidelityFX DLLs games load:
 // amd_fidelityfx_dx12.dll (FidelityFX SDK 1.1, FSR 3.1), amd_fidelityfx_loader_dx12.dll (SDK 2.x), amd_fidelityfx_vk.dll
 // (FSR 3.1 on Vulkan) and amd_fidelityfx_upscaler_dx12.dll where the folder has neither of the first two (an SDK 2.x game
 // with the loader built into its executable: it loads the upscaler by name). Installing does what install.ps1 does:
 // AMD's file (checked for AMD's signature) backed up to <folder>\vesta-backup\ with its SHA-256, copied to
-// <name>.orig.dll (what Vesta SR hands frame generation and the FSR toggle to) and replaced by Vesta SR; vesta.ini next
+// <name>.orig.dll (what VestaSR hands frame generation and the FSR toggle to) and replaced by VestaSR; vesta.ini next
 // to it (kept if already there). Restoring does what uninstall.ps1 does. The two are interchangeable with the scripts.
-//   XeSS: the game's libxess.dll (checked for Intel's signature, and for exports Vesta SR's proxy forwards all of) backed
+//   XeSS: the game's libxess.dll (checked for Intel's signature, and for exports VestaSR's proxy forwards all of) backed
 // up the same way and kept as libxess_orig.dll, which the proxy creates XeSS's contexts with - only its D3D12 execute
-// runs Vesta SR.
-//   Vesta SR's DLL and the default vesta.ini: next to this executable, else in ..\target\release\ (a build) and ..\.
+// runs VestaSR.
+//   VestaSR's DLL and the default vesta.ini: next to this executable, else in ..\target\release\ (a build) and ..\.
 // Built as a Win32 GUI (no GUI crate: the windows crate's raw Win32 bindings), so it is a windows-subsystem app and a
 // no-op on other targets.
 
 #[cfg(not(windows))]
 fn main() {
-    println!("vesta-loader is the Windows loader app for Vesta SR: build it on Windows with `cargo build --release --bin vesta-loader`.");
+    println!("vesta-loader is the Windows loader app for VestaSR: build it on Windows with `cargo build --release --bin vesta-loader`.");
 }
 
 #[cfg(windows)]
@@ -109,9 +109,9 @@ mod loader {
     const BACKUP: &str = "vesta-backup";
     const INI: &str = "vesta.ini";
     const LOG: &str = "vesta.log";
-    const NAME: &str = "Vesta SR";
-    const NAME_VERSION: &str = "Vesta SR "; // (the version marker in Vesta SR's DLL: "Vesta SR 0.1.0")
-    const CUSTOM_PROVIDER: &str = "Vesta SR"; // (its folder under OptiScaler's custom\)
+    const NAME: &str = "VestaSR";
+    const NAME_VERSION: &str = "VestaSR "; // (the version marker in VestaSR's DLL: "VestaSR 0.1.0")
+    const CUSTOM_PROVIDER: &str = "VestaSR"; // (its folder under OptiScaler's custom\)
     const INI_SECTION: &str = "[vesta]";
 
     const SHARPNESS: [f32; 5] = [0.2, 0.4, 0.6, 0.8, 1.0];
@@ -420,7 +420,7 @@ mod loader {
         }
     }
 
-    /// "Vesta SR 0.1.0" where the file carries it (Vesta SR's version name), or None.
+    /// "VestaSR 0.1.0" where the file carries it (VestaSR's version name), or None.
     fn vesta_version(path: &str) -> Option<String> {
         let md = fs::metadata(path).ok()?;
         if !md.is_file() || md.len() > 16 << 20 {
@@ -904,7 +904,7 @@ mod loader {
         }
     }
 
-    /// The exports Vesta SR's libxess.dll has (None: not found next to the loader, or unreadable).
+    /// The exports VestaSR's libxess.dll has (None: not found next to the loader, or unreadable).
     static XESS_EXPORTS: OnceLock<Option<HashSet<String>>> = OnceLock::new();
     fn xess_proxy_exports() -> Option<&'static HashSet<String>> {
         XESS_EXPORTS.get().and_then(|o| o.as_ref())
@@ -963,12 +963,12 @@ mod loader {
                         match missing {
                             Some(0) => {}
                             Some(m) => {
-                                c.state = format!("{} - newer than Vesta SR's proxy knows ({} new exports)", ver, m);
+                                c.state = format!("{} - newer than VestaSR's proxy knows ({} new exports)", ver, m);
                                 c.installable = false;
                                 c.recommended = false;
                             }
                             None => {
-                                c.state = format!("{} - newer than Vesta SR's proxy knows (unreadable)", ver);
+                                c.state = format!("{} - newer than VestaSR's proxy knows (unreadable)", ver);
                                 c.installable = false;
                                 c.recommended = false;
                             }
@@ -991,7 +991,7 @@ mod loader {
         if present.is_empty() {
             return;
         }
-        // (the upscaler alone where the game has no loader DLL: its executable carries it. A Vesta SR installed alone as
+        // (the upscaler alone where the game has no loader DLL: its executable carries it. A VestaSR installed alone as
         // amd_fidelityfx_dx12.dll - an earlier install there - doesn't count as one)
         let dx12 = present.contains(&DX12)
             && (is_file(&orig_path(dir, DX12)) || vesta_version(&join(dir, DX12)).is_none());
@@ -1029,7 +1029,7 @@ mod loader {
                 if n.eq_ignore_ascii_case(BACKUP) {
                     continue;
                 }
-                // (OptiScaler's custom providers - beside its ini, or in its own folder: Vesta SR there is not a game's)
+                // (OptiScaler's custom providers - beside its ini, or in its own folder: VestaSR there is not a game's)
                 if n.eq_ignore_ascii_case("custom") && (opti_ini || is_dir(&join(&p, CUSTOM_PROVIDER))) {
                     continue;
                 }
@@ -1165,7 +1165,7 @@ mod loader {
     }
 
     /// An ini kept from an earlier install: the defaults that changed since its version move to the new ones; a value
-    /// the user set stays. 0.1.0 is Vesta SR's first version: there is no step yet (and the one kept from the
+    /// the user set stays. 0.1.0 is VestaSR's first version: there is no step yet (and the one kept from the
     /// FidelityFX source, sharpness 0.2 -> 0.6 at 0.2.2, is here for the next default that changes).
     fn migrate(ini: &str, log: &mut dyn FnMut(&str)) -> Result<(), OpErr> {
         let from = match ini_get_text(ini, "version") {
@@ -1186,7 +1186,7 @@ mod loader {
         Ok(())
     }
 
-    /// install.ps1: back up the vendor's file (with its SHA-256), keep it as <name>.orig.dll, install Vesta SR.
+    /// install.ps1: back up the vendor's file (with its SHA-256), keep it as <name>.orig.dll, install VestaSR.
     fn install(
         c: &Candidate,
         dll: Option<&str>,
@@ -1228,7 +1228,7 @@ mod loader {
             ));
         }
         copy_over(dll, &target).map_err(OpErr::io)?;
-        log(&format!("installed Vesta SR as {}", target));
+        log(&format!("installed VestaSR as {}", target));
         let ini_target = join(&c.folder, INI);
         if !is_file(&ini_target) && ini.is_some() {
             fs::copy(ini.unwrap_or_default(), &ini_target).map_err(OpErr::io)?;
@@ -1246,7 +1246,7 @@ mod loader {
         Ok(())
     }
 
-    /// uninstall.ps1: the game's files back (after a hash check), Vesta SR's own files removed.
+    /// uninstall.ps1: the game's files back (after a hash check), VestaSR's own files removed.
     fn restore(folder: &str, log: &mut dyn FnMut(&str)) -> Result<(), OpErr> {
         let backup = join(folder, BACKUP);
         for n in RESTORABLE {
@@ -1280,7 +1280,7 @@ mod loader {
                 } else {
                     // (installed alone - no game file was there)
                     fs::remove_file(&target).map_err(OpErr::io)?;
-                    log(&format!("removed Vesta SR's {}", target));
+                    log(&format!("removed VestaSR's {}", target));
                 }
             }
         }
@@ -1290,7 +1290,7 @@ mod loader {
                 fs::remove_file(&p).map_err(OpErr::io)?;
             }
         }
-        // (an OptiScaler custom provider's folders, custom\Vesta SR\ffx: removed once empty)
+        // (an OptiScaler custom provider's folders, custom\VestaSR\ffx: removed once empty)
         let kind = file_name(folder);
         let parent = parent_dir(folder);
         let name = file_name(&parent);
@@ -1373,7 +1373,7 @@ mod loader {
         y1: i32,
         y2: i32,
         y3: i32,
-        // where Vesta SR goes: in place of the game's FSR (0) or XeSS (1), or as an OptiScaler v10 custom provider (2)
+        // where VestaSR goes: in place of the game's FSR (0) or XeSS (1), or as an OptiScaler v10 custom provider (2)
         mode: i32,
         mode_hint: String,
         last_opti_info: Vec<OptiScaler>,
@@ -1828,7 +1828,7 @@ mod loader {
             }
             log_line(app, &line);
         }
-        // OptiScaler v10: its button, picked by itself once for this folder (Vesta SR in its list, the game's files
+        // OptiScaler v10: its button, picked by itself once for this folder (VestaSR in its list, the game's files
         // untouched)
         let custom = res.info.iter().any(|o| o.custom());
         show_window(app.b_opti, custom);
@@ -1895,13 +1895,13 @@ mod loader {
             let chk = c.recommended && c.installable;
             app.rows.push(Row { cand: c.clone(), checked: chk, rel: rel_path(&root, &c.folder) });
         }
-        // OptiScaler's folder without amd_fidelityfx_dx12.dll: Vesta SR alone there, checked
+        // OptiScaler's folder without amd_fidelityfx_dx12.dll: VestaSR alone there, checked
         for f in &opti_scaler {
             if found.iter().any(|c| eq_ci(&c.folder, f) && c.name == DX12) {
                 continue;
             }
             let mut c = Candidate::new(f, DX12);
-            c.state = "not there - Vesta SR alone, for OptiScaler".to_string();
+            c.state = "not there - VestaSR alone, for OptiScaler".to_string();
             c.installable = true;
             app.rows.push(Row { cand: c, checked: true, rel: rel_path(&root, f) });
         }
@@ -1942,9 +1942,9 @@ mod loader {
                 );
             }
         } else if found.is_empty() && opti_scaler.is_empty() {
-            // (no FidelityFX DLL: Vesta SR alone, for OptiScaler or a game that loads it optionally)
+            // (no FidelityFX DLL: VestaSR alone, for OptiScaler or a game that loads it optionally)
             let mut c = Candidate::new(&root, DX12);
-            c.state = "not there - Vesta SR alone (OptiScaler)".to_string();
+            c.state = "not there - VestaSR alone (OptiScaler)".to_string();
             c.installable = true;
             app.rows.push(Row { cand: c, checked: false, rel: ".".to_string() });
             log_line(
@@ -1986,7 +1986,7 @@ mod loader {
         update_buttons(app);
     }
 
-    // OptiScaler v10's custom provider folders: DirectX 12 and Vulkan, Vesta SR's one DLL in both
+    // OptiScaler v10's custom provider folders: DirectX 12 and Vulkan, VestaSR's one DLL in both
     unsafe fn render_opti(app: &mut App) {
         let root = app.last_root.clone().unwrap_or_default();
         let infos: Vec<OptiScaler> = app.last_opti_info.iter().filter(|o| o.custom()).cloned().collect();
@@ -2077,7 +2077,7 @@ mod loader {
 
     unsafe fn browse(app: &mut App) {
         let mut display = [0u16; 260];
-        let title = w("The game's folder (its install folder is enough: Vesta SR's DLLs are looked for below it)");
+        let title = w("The game's folder (its install folder is enough: VestaSR's DLLs are looked for below it)");
         let bi = BROWSEINFOW {
             hwndOwner: app.hwnd,
             pidlRoot: null_mut(),

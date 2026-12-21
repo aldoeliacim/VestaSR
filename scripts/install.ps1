@@ -1,10 +1,10 @@
-# Installs Vesta SR into a folder: a game's (next to its FidelityFX DLL) or a game that loads it optionally.
+# Installs VestaSR into a folder: a game's (next to its FidelityFX DLL) or a game that loads it optionally.
 #   install.ps1 -Dir <folder> [-Build <folder>] [-Name amd_fidelityfx_dx12.dll | amd_fidelityfx_loader_dx12.dll | amd_fidelityfx_vk.dll]
 # For each of amd_fidelityfx_dx12.dll (FidelityFX SDK 1.1, FSR 3.1), amd_fidelityfx_loader_dx12.dll (SDK 2.x),
 # amd_fidelityfx_vk.dll (FSR 3.1 on Vulkan) and amd_fidelityfx_upscaler_dx12.dll where the folder has neither of the
 # first two (an SDK 2.x game with the loader built into its executable) found in the folder, AMD's file is backed up
-# to <folder>\vesta-backup\ (with its SHA-256), copied to <name>.orig.dll (what Vesta SR hands frame generation and
-# the FSR toggle to) and replaced by Vesta SR - the same DLL serves D3D12 and Vulkan. With none of them there, Vesta
+# to <folder>\vesta-backup\ (with its SHA-256), copied to <name>.orig.dll (what VestaSR hands frame generation and
+# the FSR toggle to) and replaced by VestaSR - the same DLL serves D3D12 and Vulkan. With none of them there, Vesta
 # SR goes in as -Name alone (a game that loads it optionally). vesta.ini goes next to it (kept if already there). Run
 # it again after a rebuild: the backups and the originals' copies are left as they are.
 param(
@@ -16,7 +16,7 @@ $ErrorActionPreference = "Stop"
 # (Windows PowerShell 5.1 leaves $PSScriptRoot empty in the param block's defaults)
 if (-not $Build) { $Build = Join-Path $PSScriptRoot "..\target\release" }
 $dll = Join-Path $Build "amd_fidelityfx_vk.dll"
-if (-not (Test-Path $dll)) { throw "build Vesta SR first (cargo build --release): $dll" }
+if (-not (Test-Path $dll)) { throw "build VestaSR first (cargo build --release): $dll" }
 if (-not (Test-Path $Dir)) { throw "not found: $Dir" }
 $backup = Join-Path $Dir "vesta-backup"
 $shipped = Join-Path $PSScriptRoot "..\vesta.ini.example"
@@ -25,12 +25,12 @@ $names = @("amd_fidelityfx_dx12.dll", "amd_fidelityfx_loader_dx12.dll", "amd_fid
 if (-not ($names -match "_dx12\.dll$") -and (Test-Path (Join-Path $Dir "amd_fidelityfx_upscaler_dx12.dll"))) {
     $names = @($names) + "amd_fidelityfx_upscaler_dx12.dll"  # (the game loads the upscaler itself)
 }
-if (-not $names) { $names = @($Name); Write-Host "no FidelityFX DLL in $Dir`: Vesta SR alone as $Name" }
+if (-not $names) { $names = @($Name); Write-Host "no FidelityFX DLL in $Dir`: VestaSR alone as $Name" }
 foreach ($n in $names) {
     $target = Join-Path $Dir $n
     $orig = Join-Path $Dir ([IO.Path]::GetFileNameWithoutExtension($n) + ".orig.dll")
-    # (Vesta SR there already, installed alone - an update: nothing of AMD's to keep)
-    $vesta = (Test-Path $target) -and (Get-Item $target).Length -lt 64MB -and (Select-String -Path $target -Pattern 'Vesta SR \d+\.\d+\.\d+' -Quiet)
+    # (VestaSR there already, installed alone - an update: nothing of AMD's to keep)
+    $vesta = (Test-Path $target) -and (Get-Item $target).Length -lt 64MB -and (Select-String -Path $target -Pattern 'VestaSR \d+\.\d+\.\d+' -Quiet)
     if ((Test-Path $target) -and -not (Test-Path $orig) -and -not $vesta) {
         # the first install: AMD's file, before anything replaces it
         $sig = Get-AuthenticodeSignature $target
@@ -52,7 +52,7 @@ foreach ($n in $names) {
         if (Test-Path $tmp) { Remove-Item $tmp -Force }
         throw
     }
-    Write-Host "installed Vesta SR as $target"
+    Write-Host "installed VestaSR as $target"
 }
 $ini = Join-Path $Dir "vesta.ini"
 $version = ((Get-Content $shipped) -match '^\s*version\s*=' | Select-Object -First 1) -replace '^\s*version\s*=\s*', ''

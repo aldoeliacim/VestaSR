@@ -1,4 +1,4 @@
-// Vesta SR's experimental AO / GI, the prepass (render size): each pixel's view-space normal, rebuilt from the depth
+// VestaSR's experimental AO / GI, the prepass (render size): each pixel's view-space normal, rebuilt from the depth
 // (the game gives none - on each axis the neighbour nearer in depth, so an edge doesn't bend it), and its linear depth.
 // t0 = the game's depth, u0 = xyz the normal (toward the camera), w the linear depth (0: the sky); u1 = packed (flags 4).
 #include "ao_common.hlsli"

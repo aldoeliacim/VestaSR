@@ -1,7 +1,7 @@
-//! Vesta SR as `libxess.dll`: Intel XeSS's API with Vesta SR on `xessD3D12Execute`, for games whose
+//! VestaSR as `libxess.dll`: Intel XeSS's API with VestaSR on `xessD3D12Execute`, for games whose
 //! FSR can't be reached (one compiled into the game) but that offer XeSS. The game's own XeSS stays
 //! behind it (`libxess_orig.dll`): every context is created, initialised and queried there as usual -
-//! the game's handle is XeSS's own - and the execute runs Vesta SR instead; the toggle key switches
+//! the game's handle is XeSS's own - and the execute runs VestaSR instead; the toggle key switches
 //! back to XeSS live, the comparison key (or `compare=1`) leaves the output's right half to the
 //! game's XeSS.
 //!
@@ -276,7 +276,7 @@ fn original() -> Option<&'static Original> {
 
 // ---- the contexts ----
 
-/// What Vesta SR keeps of each XeSS context (keyed by XeSS's own handle).
+/// What VestaSR keeps of each XeSS context (keyed by XeSS's own handle).
 struct Ctx {
     device: *mut c_void,
     upscaler: Option<UpscalerD3D12>,
@@ -287,9 +287,9 @@ struct Ctx {
     exposureMultiplier: f32,
     maxResponsive: f32,
     useOurs: bool,
-    /// (XeSS's history is stale after Vesta SR ran)
+    /// (XeSS's history is stale after VestaSR ran)
     resetReal: bool,
-    /// (both: the game's XeSS on the output's right half, Vesta SR on the left)
+    /// (both: the game's XeSS on the output's right half, VestaSR on the left)
     compare: bool,
     compareSet: bool,
     executes: u64,
@@ -349,7 +349,7 @@ fn log_res(name: &str, r: *mut c_void) {
     vesta_log(&format!("  {:<10} {}x{} dxgi {}\n", name, d.Width, d.Height, d.Format.0));
 }
 
-/// XeSS's inputs as Vesta SR's (FSR 3.1's conventions): `None` - a resource missing.
+/// XeSS's inputs as VestaSR's (FSR 3.1's conventions): `None` - a resource missing.
 fn frame_from_xess(c: &Ctx, cl: *mut c_void, e: &XessD3D12ExecuteParams) -> Option<VestaFrame> {
     let mut f = VestaFrame::default();
     f.cl = cl;
@@ -498,14 +498,14 @@ pub unsafe extern "system" fn xessD3D12Init(h: *mut c_void, p: *const XessD3D12I
         if u.ok() {
             c.upscaler = Some(u);
         } else {
-            vesta_log("Vesta SR: pipelines failed, XeSS instead\n");
+            vesta_log("VestaSR: pipelines failed, XeSS instead\n");
         }
     }
     c.useOurs = c.upscaler.is_some();
     vesta_log(&format!(
         "context {:p}: {}\n",
         h,
-        if c.upscaler.is_some() { "Vesta SR (D3D12)" } else { "XeSS" }
+        if c.upscaler.is_some() { "VestaSR (D3D12)" } else { "XeSS" }
     ));
     r
 }
@@ -538,12 +538,12 @@ pub unsafe extern "system" fn xessD3D12Execute(h: *mut c_void, cl: *mut c_void, 
         }
         vesta_log(&format!(
             "toggle: {} from execute {}\n",
-            if c.useOurs { "Vesta SR" } else { "the game's XeSS" },
+            if c.useOurs { "VestaSR" } else { "the game's XeSS" },
             c.executes
         ));
     }
     // (the comparison (a key press, or compare=1): the game's XeSS draws the whole output first,
-    // Vesta SR then its left half)
+    // VestaSR then its left half)
     if !c.compareSet {
         c.compare = cfg.compare && c.upscaler.is_some();
         c.compareSet = true;
@@ -558,7 +558,7 @@ pub unsafe extern "system" fn xessD3D12Execute(h: *mut c_void, cl: *mut c_void, 
             c.resetReal = true;
         }
         vesta_log(&format!(
-            "comparison {} from execute {} (Vesta SR left, the game's XeSS right)\n",
+            "comparison {} from execute {} (VestaSR left, the game's XeSS right)\n",
             if c.compare { "on" } else { "off" },
             c.executes
         ));
@@ -616,7 +616,7 @@ pub unsafe extern "system" fn xessD3D12Execute(h: *mut c_void, cl: *mut c_void, 
     if c.useOurs && has {
         if let Some(fr) = frame_from_xess(c, cl, e) {
             if c.compare {
-                // (the game's XeSS first, on the whole output: Vesta SR's left half then goes over it)
+                // (the game's XeSS first, on the whole output: VestaSR's left half then goes over it)
                 let mut r = *e;
                 if c.resetReal {
                     r.resetHistory = 1;
@@ -629,13 +629,13 @@ pub unsafe extern "system" fn xessD3D12Execute(h: *mut c_void, cl: *mut c_void, 
             if u.dispatch(&fr, switched) {
                 let n = u.frames();
                 if n == 1 || n % 3600 == 0 {
-                    vesta_log(&format!("Vesta SR ran (frame {})\n", n));
+                    vesta_log(&format!("VestaSR ran (frame {})\n", n));
                 }
                 return XESS_RESULT_SUCCESS;
             }
             let fails = FAILS.fetch_add(1, Ordering::SeqCst);
             if fails < 5 {
-                vesta_log("Vesta SR could not run this execute: XeSS instead\n");
+                vesta_log("VestaSR could not run this execute: XeSS instead\n");
             }
         }
     }
@@ -658,7 +658,7 @@ pub unsafe extern "system" fn xessDestroyContext(h: *mut c_void) -> i32 {
     if let Some(c) = map.remove(&(h as usize)) {
         let n = c.upscaler.as_ref().map(|u| u.frames()).unwrap_or(0);
         vesta_log(&format!(
-            "context {:p} destroyed after {} executes ({} Vesta SR)\n",
+            "context {:p} destroyed after {} executes ({} VestaSR)\n",
             h, c.executes, n
         ));
         drop(c);
@@ -666,7 +666,7 @@ pub unsafe extern "system" fn xessDestroyContext(h: *mut c_void) -> i32 {
     unsafe { (o.destroy)(h) }
 }
 
-/// (the scales the game sets: kept for Vesta SR, then XeSS's own)
+/// (the scales the game sets: kept for VestaSR, then XeSS's own)
 #[no_mangle]
 pub unsafe extern "system" fn xessSetVelocityScale(h: *mut c_void, x: f32, y: f32) -> i32 {
     platform::ensure_init();

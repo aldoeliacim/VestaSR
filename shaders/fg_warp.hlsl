@@ -1,4 +1,4 @@
-// Vesta SR's frame generation: the in-between image at t, from the previous frame's image (t0) and this one's (t1),
+// VestaSR's frame generation: the in-between image at t, from the previous frame's image (t0) and this one's (t1),
 // moved along the motion field (letsgo-recomp's flow_warp.frag). Output size. t2 = this frame's field, t3 = its 3 x 3
 // (fg_common.hlsli), t4, t5 = the previous frame's (hasPrev), t6 = the splat's winners' fields (fg_splat.hlsl), u0 = the
 // generated image, u1 = the splat (read only).

@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Installs Vesta SR into a game on Linux: a native game that loads libamd_fidelityfx_vk.so, or a Windows game run
+# Installs VestaSR into a game on Linux: a native game that loads libamd_fidelityfx_vk.so, or a Windows game run
 # through Proton (SteamOS) that loads one of the FidelityFX DLLs - install.ps1's counterpart.
 #   install.sh <folder | Steam app id> [--name libamd_fidelityfx_vk.so | amd_fidelityfx_dx12.dll |
 #              amd_fidelityfx_loader_dx12.dll | amd_fidelityfx_vk.dll] [--build <folder>]
 # The folder: the one with the game's FidelityFX library, or any folder above it (the game's install folder): the
 # libraries are looked for below it. A Steam app id (the number in the store page's address): the game's install
-# folder, found in Steam's libraries. For each of libamd_fidelityfx_vk.so (Vesta SR's Linux build: a native game
+# folder, found in Steam's libraries. For each of libamd_fidelityfx_vk.so (VestaSR's Linux build: a native game
 # that loads the FidelityFX API on Vulkan), amd_fidelityfx_dx12.dll (FidelityFX SDK 1.1, FSR 3.1),
 # amd_fidelityfx_loader_dx12.dll (SDK 2.x), amd_fidelityfx_vk.dll (FSR 3.1 on Vulkan) and
 # amd_fidelityfx_upscaler_dx12.dll where the folder has neither of the first two DLLs (an SDK 2.x game with the
 # loader built into its executable) found, the vendor's file is backed up to <folder>/vesta-backup/ (with its
-# SHA-256), copied to <name>.orig.<ext> (what Vesta SR hands frame generation and the FSR toggle to) and replaced by
-# Vesta SR - the Windows build (amd_fidelityfx_vk.dll) serves D3D12 and Vulkan alike. With none of them anywhere
-# below the folder, Vesta SR goes in as --name alone (a game that loads it optionally). vesta.ini goes next to it
+# SHA-256), copied to <name>.orig.<ext> (what VestaSR hands frame generation and the FSR toggle to) and replaced by
+# VestaSR - the Windows build (amd_fidelityfx_vk.dll) serves D3D12 and Vulkan alike. With none of them anywhere
+# below the folder, VestaSR goes in as --name alone (a game that loads it optionally). vesta.ini goes next to it
 # (kept if already there). Run it again after a rebuild: the backups and the originals' copies are left as they are.
 # Proton loads a game folder's DLL by itself (Wine has none of these names); leave PROTON_FSR4_UPGRADE off, it puts
 # its own amd_fidelityfx_dx12.dll there.
@@ -42,12 +42,12 @@ case "$name" in
     *) echo "unsupported --name: $name (one of $so_name ${names[0]} ${names[1]} ${names[2]})" >&2; exit 1 ;;
 esac
 
-# Vesta SR's builds: the Linux shared object (cargo build --release) and, for a Windows game, the DLL built for
+# VestaSR's builds: the Linux shared object (cargo build --release) and, for a Windows game, the DLL built for
 # Windows (the same crate; the game loads its FidelityFX provider by that name)
 so="$build/$so_name"
 dll="$build/amd_fidelityfx_vk.dll"
 [ -f "$so" ] || [ -f "$dll" ] || {
-    echo "Vesta SR's build not found in $build (run 'cargo build --release' in the repository)" >&2; exit 1; }
+    echo "VestaSR's build not found in $build (run 'cargo build --release' in the repository)" >&2; exit 1; }
 
 # a copy beside the target, then a rename over it: never a half-written library
 atomic_copy() {  # atomic_copy <source> <target>
@@ -55,9 +55,9 @@ atomic_copy() {  # atomic_copy <source> <target>
     if ! cp -f -- "$1" "$tmp"; then rm -f -- "$tmp"; return 1; fi
     mv -f -- "$tmp" "$2"
 }
-# (the version string the library carries: Vesta SR's, and not the vendor's own provider)
-is_vesta() { grep -aq "Vesta SR" "$1"; }
-is_vendor() {  # is_vendor <file> <so|dll>: AMD's own FidelityFX provider, before Vesta SR replaces it
+# (the version string the library carries: VestaSR's, and not the vendor's own provider)
+is_vesta() { grep -aq "VestaSR" "$1"; }
+is_vendor() {  # is_vendor <file> <so|dll>: AMD's own FidelityFX provider, before VestaSR replaces it
     if [ "$2" = so ]; then grep -aq "ffxCreateContext" "$1"; else grep -aq "Advanced Micro Devices" "$1"; fi
 }
 
@@ -103,7 +103,7 @@ if [ ${#targets[@]} -eq 0 ]; then
         if compgen -G "$dir/*.exe" > /dev/null; then name="${names[0]}"; else name="$so_name"; fi
     fi
     targets=("$name")
-    echo "no FidelityFX library in $dir: Vesta SR alone as $name"
+    echo "no FidelityFX library in $dir: VestaSR alone as $name"
 fi
 for n in "${targets[@]}"; do
     target="$dir/$n"
@@ -113,16 +113,16 @@ for n in "${targets[@]}"; do
         *) echo "unsupported provider name: $n" >&2; exit 1 ;;
     esac
     if [ ! -f "$src" ]; then
-        echo "Vesta SR's Windows build not found: $src (a Windows game loads a DLL; libamd_fidelityfx_vk.so serves a native Linux game)" >&2
+        echo "VestaSR's Windows build not found: $src (a Windows game loads a DLL; libamd_fidelityfx_vk.so serves a native Linux game)" >&2
         exit 1
     fi
     orig="$dir/${n%.*}.orig.$ext"
     if [ -f "$target" ] && [ ! -f "$orig" ]; then
         if is_vesta "$target"; then
-            : # (Vesta SR there already, installed alone by an earlier run: an update; nothing of the vendor's to keep)
+            : # (VestaSR there already, installed alone by an earlier run: an update; nothing of the vendor's to keep)
         else
             # the first install: AMD's file, before anything replaces it (no Authenticode check here: AMD's name in
-            # the file, and not Vesta SR's)
+            # the file, and not VestaSR's)
             if ! is_vendor "$target" "$ext"; then
                 echo "$target is not AMD's: restore the game's file first (Steam: Properties > Installed Files > Verify integrity of game files)" >&2
                 exit 1
@@ -136,7 +136,7 @@ for n in "${targets[@]}"; do
         fi
     fi
     atomic_copy "$src" "$target"
-    echo "installed Vesta SR as $target"
+    echo "installed VestaSR as $target"
 done
 
 ini="$dir/vesta.ini"

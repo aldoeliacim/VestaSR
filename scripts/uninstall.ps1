@@ -1,5 +1,5 @@
-# Removes Vesta SR from a folder install.ps1 installed it into: the game's files back from <folder>\vesta-backup\
-# (after a hash check) - AMD's, and Intel's libxess.dll - Vesta SR's own files removed.
+# Removes VestaSR from a folder install.ps1 installed it into: the game's files back from <folder>\vesta-backup\
+# (after a hash check) - AMD's, and Intel's libxess.dll - VestaSR's own files removed.
 #   uninstall.ps1 -Dir <folder>
 param([Parameter(Mandatory = $true)][string]$Dir)
 $ErrorActionPreference = "Stop"
@@ -29,9 +29,9 @@ foreach ($n in "amd_fidelityfx_dx12.dll", "amd_fidelityfx_loader_dx12.dll", "amd
             Move-Item $orig $target -Force
             Write-Host "restored the game's $n from its copy"
         } else {
-            # (installed alone - no game file was there: Vesta SR's, unsigned)
+            # (installed alone - no game file was there: VestaSR's, unsigned)
             Remove-Item $target
-            Write-Host "removed Vesta SR's $n"
+            Write-Host "removed VestaSR's $n"
         }
     }
 }

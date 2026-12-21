@@ -1,4 +1,4 @@
-// Vesta SR (D3D12 and Vulkan) - shared constants and the HDR encoding.
+// VestaSR (D3D12 and Vulkan) - shared constants and the HDR encoding.
 // Every pass reads the same root constants (VestaConstants, same order).
 
 cbuffer C : register(b0) {
@@ -27,7 +27,7 @@ cbuffer C : register(b0) {
     float hasReactive;    // 1: t6 holds the game's reactive mask
     float debugView;      // 1: the motion as colour; 2: the new frame's share; 3: the stability level; 4: r = the clip (t - 1), g = cut, b = confidence
                           // 5: the reprojection error; 6: the warp (history red, frame cyan); 7: the jitter plot (upscale.hlsl)
-    float indicator;      // 1: Vesta SR's face in the corner (Vesta SR is running; common.hlsli indicatorAt)
+    float indicator;      // 1: VestaSR's face in the corner (VestaSR is running; common.hlsli indicatorAt)
     float motionGamma;    // the history clip width while moving (0.9 originally)
     float motionShare;    // the new frame's base share while moving (0.3)
     float motionMinMax;   // how far the box is held within the samples' min / max while moving (1)
@@ -44,7 +44,7 @@ cbuffer C : register(b0) {
     float frameWeight;    // x the new frame's share (1): lower - more persistence, smoother and blurrier in motion; higher - more responsive
     float splitX;         // > 0: the comparison - the sharpening writes the output left of this column only (the game's
                           // own upscaler's on the right), a line between
-    float autoReactive;   // the reactive mask Vesta SR derives when the game gives none: its strength (0: off)
+    float autoReactive;   // the reactive mask VestaSR derives when the game gives none: its strength (0: off)
     float autoExposure;   // 1: the convert pass measures the exposure (the game asked for it, giving none): t5 the last
                           // frame's, u2 this one's
     float historySharpen; // the history's detail made up for its resampling blur, in motion (upscale.hlsl; 0: off)
@@ -106,7 +106,7 @@ float encExposure() {
     return max(e * exposureScale, 1e-8) / max(preExposure, 1e-8);
 }
 
-// The game's colour -> Vesta SR's domain: [0, 1], roughly perceptual (it was tuned for LDR gamma colour: its 1/255 box
+// The game's colour -> VestaSR's domain: [0, 1], roughly perceptual (it was tuned for LDR gamma colour: its 1/255 box
 // margin, its 0.1 luma change). HDR: x pre-exposure removed and exposed, Reinhard by the largest channel (reversible),
 // then sqrt. NaN and negatives -> 0.
 float3 enc(float3 c, float e) {
@@ -152,7 +152,7 @@ hf3 ycch(hf3 c) { return hf3(0.25 * c.r + 0.5 * c.g + 0.25 * c.b, 0.5 * (c.r - c
 #define ycch ycc
 #endif
 
-// The indicator ([debug] indicator): Vesta SR's icon in hard pixels - a pink rounded square, white eyes and smile - in
+// The indicator ([debug] indicator): VestaSR's icon in hard pixels - a pink rounded square, white eyes and smile - in
 // the top-left corner, 12 x 12 cells of 1 pixel at 1080p, 2 at 1440p, 3 at 2160p. true: id is one of its pixels, c
 // its colour in the game's output domain (linear when HDR, then / the exposure as the output is)
 bool indicatorAt(uint2 id, float e, out float3 c) {

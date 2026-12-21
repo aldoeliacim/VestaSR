@@ -1,4 +1,4 @@
-// Vesta SR's convert pass, from Snapdragon GSR 2's (BSD 3-Clause): the motion of
+// VestaSR's convert pass, from Snapdragon GSR 2's (BSD 3-Clause): the motion of
 // the nearest of the 3x3. Render size. u0 (RGBA16F): xy = the motion in NDC (2 x (uv - the previous uv)), z unused,
 // w = the nearest of the 3x3's nearness (1 - depth: reversed-Z's own value, ~ 1 / distance, precise in half floats where
 // it is small) - the next frame's disocclusion test reads it where the pixel went. (GSR 2's depth clip, which once took
@@ -84,7 +84,7 @@ groupshared float gsDepth[100];  // (the group's 8 x 8 and a pixel around: the d
 
 // The auto exposure (the game set FSR's auto exposure flag and gave no exposure): FSR 3.1's, 1 / (9.6 x the scene's
 // average luminance - geometric, of the colour without its pre-exposure), here over 32 x 32 points of the render image,
-// eased over the frames (0.1 a frame in log2: it only sets where Vesta SR's encoding compresses - undone on decoding,
+// eased over the frames (0.1 a frame in log2: it only sets where VestaSR's encoding compresses - undone on decoding,
 // a lag changes no brightness). Without it a game's HDR far above 1 - a bright sky - was compressed so far that an edge
 // against it, blended there, came out darker than the light it mixes: a dark outline against the sky (The Witcher 3).
 // At most 1 (0.2.4's): a dark scene - a lit figure on a black menu - raised it thousands of times, the figure's light
@@ -104,7 +104,7 @@ void autoexp(uint li) {
     float t = 0.0;
     for (int j = 0; j < 64; j++) t += gsLog[j];
     float target = min(-log2(2.4) - t / 1024.0, 0.0);  // (log2 of the exposure: FSR's x 4 - a little more compression,
-    // as Vesta SR's encoding was tuned: with FSR's own, bright HDR trails behind wrong vectors weighed more (tiles80 3x -2 dB))
+    // as VestaSR's encoding was tuned: with FSR's own, bright HDR trails behind wrong vectors weighed more (tiles80 3x -2 dB))
     float prev = Exposure.Load(int3(0, 0, 0));
     bool fresh = reset > 0.5 || !(prev > 1e-12 && prev < 1e12);
     ExposureOut[uint2(0, 0)] = exp2(fresh ? target : lerp(log2(prev), target, 0.1));

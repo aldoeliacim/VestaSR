@@ -1,9 +1,9 @@
-; Vesta SR settings, next to the library (libamd_fidelityfx_vk.so on Linux, amd_fidelityfx_vk.dll on Windows).
+; VestaSR settings, next to the library (libamd_fidelityfx_vk.so on Linux, amd_fidelityfx_vk.dll on Windows).
 ; Read when the game starts, and again whenever the host asks for a reload. docs/SETTINGS.md describes every key.
 [vesta]
-; The Vesta SR version these settings were written for (the install scripts update them by it).
+; The VestaSR version these settings were written for (the install scripts update them by it).
 version=0.1.0
-; 1: the game's FSR option renders through Vesta SR. 0: the game's own upscaler, untouched (needs AMD's DLL alongside
+; 1: the game's FSR option renders through VestaSR. 0: the game's own upscaler, untouched (needs AMD's DLL alongside
 ; as <name>.orig.dll, which the install scripts keep).
 enabled=1
 ; Sharpness, 0 - 1. At rest: 0 soft, 0.6 the image as reconstructed, 1 sharpened. Moving: sharpened, more the higher.
@@ -35,5 +35,5 @@ curve=0,0 0.1195,0.08962 0.2516,0.261 0.4858,0.522 1,1
 [debug]
 ; 1: vesta.log describes the first upscales in full (the first 3 dispatches). 0: none, unless log_dispatches says otherwise.
 enabled=0
-; 1: a small pink Vesta face in the top-left corner while Vesta SR upscales.
+; 1: a small pink Vesta face in the top-left corner while VestaSR upscales.
 indicator=0

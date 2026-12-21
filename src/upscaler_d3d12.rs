@@ -1071,7 +1071,7 @@ impl UpscalerD3D12 {
             od.Format.0,
             if uav { "unordered access allowed" } else { "NOT created for unordered access" },
             if store { "supported" } else { "NOT reported supported" },
-            if self.out_ok { "" } else { " - Vesta SR does not write it" }
+            if self.out_ok { "" } else { " - VestaSR does not write it" }
         ));
         self.out_ok
     }

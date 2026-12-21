@@ -1,4 +1,4 @@
-// Vesta SR's in-game menu (overlay.cpp): one instanced draw of quads over the game's back buffer. Each quad is a rounded
+// VestaSR's in-game menu (overlay.cpp): one instanced draw of quads over the game's back buffer. Each quad is a rounded
 // box (its edge antialiased by its distance), or a glyph from the font atlas (GDI's, antialiased), with a vertical
 // gradient from c0 at its top to c1 at its bottom. Colours are sRGB with straight alpha; the back buffer's encoding
 // decides the output: as is (SDR), linear scRGB (FP16 back buffers) or PQ in BT.2020 (HDR10).

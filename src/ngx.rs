@@ -1,9 +1,9 @@
-//! Vesta SR as an NGX runtime on D3D11: the `NVSDK_NGX_D3D11_*` exports of `nvngx.dll` that run
-//! DLSS (super sampling) - init, create, evaluate, release, shutdown - answered by Vesta SR
+//! VestaSR as an NGX runtime on D3D11: the `NVSDK_NGX_D3D11_*` exports of `nvngx.dll` that run
+//! DLSS (super sampling) - init, create, evaluate, release, shutdown - answered by VestaSR
 //! (`upscaler_d3d11.rs`). It is the same DLL as the FidelityFX API provider, shipped as `nvngx.dll`
 //! for OptiScaler's custom DLSS folder (`custom\<name>\dlss\`): OptiScaler hands it the game's DLSS
-//! parameters as they are, and Vesta SR then runs natively on the game's D3D11 device. NGX's
-//! parameter objects (`GetParameters`, `AllocateParameters`...) are the caller's: Vesta SR only
+//! parameters as they are, and VestaSR then runs natively on the game's D3D11 device. NGX's
+//! parameter objects (`GetParameters`, `AllocateParameters`...) are the caller's: VestaSR only
 //! reads the ones it is given.
 //!
 //! The ABI here is the part of NVIDIA NGX's that this DLL speaks: the result codes, the feature id,
@@ -66,7 +66,7 @@ pub struct NgxHandle {
     pub Id: u32,
 }
 
-/// `NVSDK_NGX_FeatureDiscoveryInfo` (only the fields Vesta SR fills).
+/// `NVSDK_NGX_FeatureDiscoveryInfo` (only the fields VestaSR fills).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NgxFeatureDiscoveryInfo {
@@ -84,7 +84,7 @@ pub struct NgxFeatureRequirement {
 }
 
 /// `PFN_NVSDK_NGX_ProgressCallback` (the NGX header declares it `__cdecl`; on x64 that is
-/// `system`'s calling convention). Vesta SR never calls it.
+/// `system`'s calling convention). VestaSR never calls it.
 pub type NgxProgressCallback = Option<unsafe extern "system" fn(f32, *mut bool)>;
 
 /// `NVSDK_NGX_Parameter`'s virtual functions, in declaration order: eight `Set` overloads, eight
@@ -110,7 +110,7 @@ pub struct NgxParameterVtbl {
     pub Reset: unsafe extern "system" fn(*mut NgxParameter),
 }
 
-/// `NVSDK_NGX_Parameter`: the parameter object's interface (the caller's object; Vesta SR reads it
+/// `NVSDK_NGX_Parameter`: the parameter object's interface (the caller's object; VestaSR reads it
 /// through its vtable).
 #[repr(C)]
 pub struct NgxParameter {
@@ -208,7 +208,7 @@ fn log_res(name: &str, r: *mut c_void) {
 
 // ---- the features ----
 
-/// A created DLSS (super sampling) feature: Vesta SR's D3D11 upscaler and what the NGX calls gave it.
+/// A created DLSS (super sampling) feature: VestaSR's D3D11 upscaler and what the NGX calls gave it.
 #[repr(C)]
 struct Feature {
     /// (first: the `NVSDK_NGX_Handle *` the caller holds is this Feature's address)
@@ -366,7 +366,7 @@ pub unsafe extern "system" fn NVSDK_NGX_D3D11_GetScratchBufferSize(
 ) -> NgxResult {
     platform::ensure_init();
     if !size.is_null() {
-        *size = 0; // (Vesta SR makes its own textures)
+        *size = 0; // (VestaSR makes its own textures)
     }
     NVSDK_NGX_RESULT_SUCCESS
 }
@@ -384,7 +384,7 @@ pub unsafe extern "system" fn NVSDK_NGX_D3D11_CreateFeature(
         return NVSDK_NGX_RESULT_FAIL_INVALID_PARAMETER;
     }
     if id != NVSDK_NGX_FEATURE_SUPER_SAMPLING {
-        vesta_log(&format!("NGX: feature {} is not Vesta SR's (super sampling only)\n", id));
+        vesta_log(&format!("NGX: feature {} is not VestaSR's (super sampling only)\n", id));
         return NVSDK_NGX_RESULT_FAIL_FEATURE_NOT_SUPPORTED;
     }
     if !platform::config().enabled {
@@ -438,7 +438,7 @@ pub unsafe extern "system" fn NVSDK_NGX_D3D11_CreateFeature(
     // (the upscaler holds a reference of its own: `dev` goes out of scope here, as the original's
     // Release)
     if !up.ok() {
-        vesta_log("Vesta SR (D3D11): setup failed\n");
+        vesta_log("VestaSR (D3D11): setup failed\n");
         return NVSDK_NGX_RESULT_FAIL_UNABLE_TO_INITIALIZE_FEATURE;
     }
     crate::overlay::install_window();
@@ -460,7 +460,7 @@ pub unsafe extern "system" fn NVSDK_NGX_D3D11_CreateFeature(
     }));
     st.features.insert(f as usize);
     *out = &mut (*f).handle;
-    vesta_log(&format!("NGX feature {}: Vesta SR (D3D11)\n", handle_id));
+    vesta_log(&format!("NGX feature {}: VestaSR (D3D11)\n", handle_id));
     NVSDK_NGX_RESULT_SUCCESS
 }
 
@@ -474,7 +474,7 @@ pub unsafe extern "system" fn NVSDK_NGX_D3D11_ReleaseFeature(h: *mut NgxHandle) 
         (feat.handle.Id, feat.evaluations, (*feat.upscaler).frames())
     };
     vesta_log(&format!(
-        "NGX feature {} released after {} evaluations ({} Vesta SR)\n",
+        "NGX feature {} released after {} evaluations ({} VestaSR)\n",
         id, evals, frames
     ));
     st.features.remove(&(f as usize));
@@ -539,7 +539,7 @@ pub unsafe extern "system" fn NVSDK_NGX_D3D11_EvaluateFeature(
             || get_u(p, NGX_DLSS_OUTPUT_SUBRECT_BASE_X, 0) != 0
             || get_u(p, NGX_DLSS_OUTPUT_SUBRECT_BASE_Y, 0) != 0)
     {
-        vesta_log("NGX evaluate: the inputs or the output start away from 0, 0 (subrect bases) - Vesta SR reads and writes from 0, 0\n");
+        vesta_log("NGX evaluate: the inputs or the output start away from 0, 0 (subrect bases) - VestaSR reads and writes from 0, 0\n");
         f.subrect_logged = true;
     }
     // (DLSS's conventions are FSR's: the jitter in render pixels, the vectors x their scale in pixels
@@ -623,13 +623,13 @@ pub unsafe extern "system" fn NVSDK_NGX_D3D11_EvaluateFeature(
     if !(*f.upscaler).dispatch(&fr, false) {
         static FAILS: AtomicI32 = AtomicI32::new(0);
         if FAILS.fetch_add(1, Ordering::Relaxed) < 5 {
-            vesta_log("Vesta SR (D3D11) could not run this evaluation\n");
+            vesta_log("VestaSR (D3D11) could not run this evaluation\n");
         }
         return NVSDK_NGX_RESULT_FAIL;
     }
     let n = (*f.upscaler).frames();
     if n == 1 || n % 3600 == 0 {
-        vesta_log(&format!("Vesta SR ran (frame {}, D3D11)\n", n));
+        vesta_log(&format!("VestaSR ran (frame {}, D3D11)\n", n));
     }
     NVSDK_NGX_RESULT_SUCCESS
 }

@@ -1,4 +1,4 @@
-//! Vesta SR's tab in OptiScaler's menu, through its plugin API (optiscaler/optiscaler_plugin.h). OptiScaler
+//! VestaSR's tab in OptiScaler's menu, through its plugin API (optiscaler/optiscaler_plugin.h). OptiScaler
 //! calls `OptiPluginInit` when it loads this DLL as a custom upscaler (custom\<name>\ffx or ffx_vk) - once per
 //! module, and it never unloads one. The tab holds what OptiScaler's own settings don't reach - the frame
 //! weight, the anti-shimmer, the debug views, the indicator - kept in OptiScaler.ini's `[Plugin.<name>]`
@@ -488,7 +488,7 @@ every ratio: a little more GPU time up to 2.5x. The strength: OptiScaler's sharp
 Off: no sharpening and no sharpening pass - the upscale writes the image as reconstructed.",
     );
     // (the slider shows the weight in use: FSR 3.1's settings' when they set one and the override is off,
-    //  else Vesta SR's own - editable then, whether overridden or not: nothing else sets it)
+    //  else VestaSR's own - editable then, whether overridden or not: nothing else sets it)
     let fsr = platform::stats().lock().unwrap().fsrFrameWeight;
     let from_fsr = fsr >= 0.0;
     if checkbox(a, c"Override##frameWeight", &mut s.frameWeightOverride) {
@@ -514,7 +514,7 @@ On: the slider below, whatever OptiScaler's FSR settings say.",
     } else if from_fsr {
         c"%.2f (OptiScaler's FSR)"
     } else {
-        c"%.2f (Vesta SR's)"
+        c"%.2f (VestaSR's)"
     };
     if slider_float(a, c"Frame weight", &mut shown, 0.25, 4.0, fmt) && editable {
         s.frameWeight = clampf(shown, 0.25, 4.0);
@@ -564,7 +564,7 @@ the new frame's share, the stability level, or clip (red) / cut (green) / confid
         set_bool(a, KEY_INDICATOR, s.indicator);
         changed = true;
     }
-    item_tooltip(a, c"A small pink Vesta SR face in the top-left corner while Vesta SR upscales");
+    item_tooltip(a, c"A small pink VestaSR face in the top-left corner while VestaSR upscales");
 
     section(a, c"Settings");
     if UNSAVED.load(Ordering::SeqCst) {
@@ -629,14 +629,14 @@ pub unsafe extern "system" fn OptiPluginInit(api: *const OptiPluginApi, plugin: 
     let ok = register_tab(
         api.as_ref().unwrap(),
         plugin,
-        c"Vesta SR",
-        c"Vesta SR's settings: frame weight, anti-shimmer, debug views, indicator",
+        c"VestaSR",
+        c"VestaSR's settings: frame weight, anti-shimmer, debug views, indicator",
         Some(draw_tab),
     );
     log::vesta_log(&format!(
         "OptiScaler plugin API {}: {}\n",
         (*api).version,
-        if ok { "the Vesta SR tab registered" } else { "the tab could not be registered" }
+        if ok { "the VestaSR tab registered" } else { "the tab could not be registered" }
     ));
     ok
 }

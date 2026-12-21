@@ -1,5 +1,5 @@
 //! The in-game menu: F7 (menu_key) opens a side panel on the left of the game — the upscale's
-//! settings changed live, the frame time and Vesta SR's own GPU time as a graph.
+//! settings changed live, the frame time and VestaSR's own GPU time as a graph.
 //!   D3D12: drawn into the game's frame, as below. Vulkan: a Vulkan game's present cannot be
 //! hooked once its device exists (this DLL loads with the FidelityFX context, long after) — the
 //! same panel is drawn on the CPU into a layered window of its own, topmost over the game's
@@ -849,7 +849,7 @@ impl Key {
     }
 }
 
-// the frame times (ms) and Vesta SR's GPU time, a ring; their averages over half a second
+// the frame times (ms) and VestaSR's GPU time, a ring; their averages over half a second
 const K_RING: usize = 256;
 
 #[derive(Clone)]
@@ -1047,7 +1047,7 @@ fn mu() -> &'static Mutex<()> {
 
 static LAST_FRAME_QPC: AtomicI64 = AtomicI64::new(0);
 
-// One frame: its time since the last, Vesta SR's GPU time
+// One frame: its time since the last, VestaSR's GPU time
 unsafe fn record_frame() {
     let q = qpc();
     let last = LAST_FRAME_QPC.load(Ordering::SeqCst);
@@ -1726,7 +1726,7 @@ unsafe fn build(u: &mut Ui, s: &VestaSettings, _w: f32, h: f32) -> f32 {
     let mut y = py0 + pad;
 
     // the header: the name, the version, the state
-    let tx = u.text(F_TITLE, x0, y, "Vesta SR", K_TEXT, 0.0);
+    let tx = u.text(F_TITLE, x0, y, "VestaSR", K_TEXT, 0.0);
     let ver = env!("CARGO_PKG_VERSION");
     let vw = u.measure(F_SMALL, ver, 0.0) + 12.0 * sc;
     let vy = y + (u.h(F_TITLE) - u.h(F_SMALL)) / 2.0 + 1.0 * sc;
@@ -1818,7 +1818,7 @@ unsafe fn build(u: &mut Ui, s: &VestaSettings, _w: f32, h: f32) -> f32 {
             u.bx(lx, cy0 + 14.0 * sc, lx + 1.0, cy0 + 54.0 * sc, K_LINE, 0.0);
         }
     }
-    // the graph: the frame time (an area) and Vesta SR's GPU time in front, on one scale
+    // the graph: the frame time (an area) and VestaSR's GPU time in front, on one scale
     let gx0 = x0 + 12.0 * sc;
     let gx1 = x1 - 12.0 * sc;
     let gy0 = cy0 + 70.0 * sc;
@@ -1868,7 +1868,7 @@ unsafe fn build(u: &mut Ui, s: &VestaSettings, _w: f32, h: f32) -> f32 {
         }
     }
     if live && m_avg_frame > 0.0 && m_avg_up > 0.0 {
-        let num = format!("Vesta SR {:.0}% of the frame", 100.0 * m_avg_up / m_avg_frame);
+        let num = format!("VestaSR {:.0}% of the frame", 100.0 * m_avg_up / m_avg_frame);
         u.text(F_SMALL, gx0, gy0 - 2.0 * sc, &num, K_TEXT3, 0.0);
     }
     y = cy0 + ch + 18.0 * sc;
@@ -1887,7 +1887,7 @@ unsafe fn build(u: &mut Ui, s: &VestaSettings, _w: f32, h: f32) -> f32 {
     if has_real {
         section(u, &mut y, x0, sc, "UPSCALER");
         let b = if active {
-            "Vesta SR"
+            "VestaSR"
         } else if api == 2 {
             "Game's XeSS"
         } else {
@@ -3496,7 +3496,7 @@ unsafe extern "system" fn win_thread(_param: *mut c_void) -> u32 {
         }
     }
     let cls = wide("VestaSRMenu");
-    let title = wide("Vesta SR");
+    let title = wide("VestaSR");
     let mut wc: WNDCLASSEXW = std::mem::zeroed();
     wc.cbSize = std::mem::size_of::<WNDCLASSEXW>() as u32;
     wc.lpfnWndProc = Some(def_proc);
@@ -3885,7 +3885,7 @@ unsafe fn claim_menu() -> bool {
         if let Ok(h) = mx {
             let _ = CloseHandle(h);
         }
-        vesta_log("menu: another Vesta SR in this process has it\n");
+        vesta_log("menu: another VestaSR in this process has it\n");
         return false;
     }
     let mut f = 0i64;

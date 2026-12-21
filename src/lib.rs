@@ -1,4 +1,4 @@
-//! Vesta SR: a Vulkan temporal upscaler and FidelityFX API provider, in Rust.
+//! VestaSR: a Vulkan temporal upscaler and FidelityFX API provider, in Rust.
 //!
 //! The upscaler's passes, shaders, settings and FidelityFX API answers, built as
 //! `libamd_fidelityfx_vk.so` on Linux and `amd_fidelityfx_vk.dll` on Windows.

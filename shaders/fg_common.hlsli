@@ -1,4 +1,4 @@
-// Vesta SR's frame generation (fg.cpp): the constants its passes share, and the field's conventions.
+// VestaSR's frame generation (fg.cpp): the constants its passes share, and the field's conventions.
 // The motion field, at the render size: xy = the vector in uv, this frame's position - the previous frame's (as
 // letsgo-recomp's flow_field.frag, from which these passes come), z = the distance (linear depth), w = 1 (the
 // distance's ratio from the previous frame to this one: unknown here, the depth test takes it as 1). With it, of each

@@ -1,6 +1,6 @@
 <div align="center">
 
-# Vesta SR
+# VestaSR
 
 **Versatile Enhanced Super-Temporal Accumulation**
 
@@ -13,16 +13,16 @@
 
 </div>
 
-Vesta SR takes the FSR 3.1 upscaler's place inside a game: the game loads `libamd_fidelityfx_vk.so`
+VestaSR takes the FSR 3.1 upscaler's place inside a game: the game loads `libamd_fidelityfx_vk.so`
 (Linux) or `amd_fidelityfx_vk.dll` (Windows) where it expects its FidelityFX API provider, and its
-scene comes out upscaled by Vesta SR's own temporal upscaler — no game change, no wrapper. The same
+scene comes out upscaled by VestaSR's own temporal upscaler — no game change, no wrapper. The same
 Windows DLL also serves as `amd_fidelityfx_dx12.dll` (DirectX 12), `nvngx.dll` (DLSS's place on
 DirectX 11) and `libxess.dll` (XeSS's place on DirectX 12).
 
 It started from Qualcomm's **Snapdragon Game Super Resolution 2** (GSR 2), a light upscaler made
 for phones, reworked for PC games: dense foliage, fast camera turns, high ratios.
 
-## Why Vesta SR
+## Why VestaSR
 
 - **Drop-in.** Speaks the FidelityFX API of FSR 3.1: the same entry points, descriptors, query
   answers and version identity a game expects. It is loaded where the game looks for its upscaler.
@@ -45,10 +45,10 @@ for phones, reworked for PC games: dense foliage, fast camera turns, high ratios
   experimental Relight ambient occlusion / GI passes on D3D12 and Vulkan.
 - **XeSS proxy** — `xessD3D12*` exports in place of Intel's `libxess.dll`.
 - **NGX shim** — `NVSDK_NGX_D3D11_*` exports: DLSS's runtime on DirectX 11 (via OptiScaler).
-- **Frame generation** — Vesta SR's own in-between images in a frame generation context.
+- **Frame generation** — VestaSR's own in-between images in a frame generation context.
 - **F7 overlay** — the in-game menu (settings, debug views, performance graph), drawn into the
   game's frame on D3D12 or in a layered window of its own.
-- **OptiScaler plugin** — `OptiPluginInit`: Vesta SR's own tab in OptiScaler's menu.
+- **OptiScaler plugin** — `OptiPluginInit`: VestaSR's own tab in OptiScaler's menu.
 
 The output is verified against the reference implementation: the same output hash from the FFX API
 harness on an Intel Arc B580 (Mesa Vulkan 1.4):
@@ -58,6 +58,22 @@ harness on an Intel Arc B580 (Mesa Vulkan 1.4):
 | panning (7 render px/frame) | `adc1ebcd` | 23.92 dB (bilinear: 19.22 dB) |
 | still | `b8e9cdca` | 26.38 dB |
 | jittered | `40924122` | 24.77 dB |
+
+## Install
+
+Release builds are on the [releases page](https://github.com/aldoeliacim/VestaSR/releases):
+
+- **Windows** — `VestaSR-v<version>-windows.zip`: `amd_fidelityfx_vk.dll` (it also serves as
+  `amd_fidelityfx_dx12.dll`, `nvngx.dll` and `libxess.dll`) and `vesta-loader.exe`. Run
+  `vesta-loader.exe`, pick the game's folder (or one of the Steam games it finds) and press
+  *Install VestaSR*; it backs up the game's FidelityFX DLL into `vesta-backup\` first and can
+  restore it. From a terminal: `powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Dir "<game folder>"`.
+- **Linux** — `VestaSR-v<version>-linux.tar.gz`: `libamd_fidelityfx_vk.so`, and
+  `scripts/install.sh <game folder | Steam app id>` to put it where the game loads its FidelityFX
+  library.
+- Then turn on the game's FSR upscaling; `vesta.log` next to the library starts with
+  `VestaSR <version> loaded from ...` when the game loads it. Settings live in `vesta.ini`
+  ([docs/SETTINGS.md](docs/SETTINGS.md)).
 
 ## Build
 
@@ -73,7 +89,7 @@ The D3D12 shaders (DXIL) are compiled from `shaders/*.hlsl` by `scripts/build-sh
 run time with the system's `D3DCompile`.
 
 ```sh
-cargo test --release   # 14 tests: FFX ABI layouts, settings defaults, formatters, shader blobs
+cargo test --release   # 15 tests: FFX ABI layouts, settings defaults, formatters, shader blobs
 ```
 
 ## What it provides

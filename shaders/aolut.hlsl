@@ -1,4 +1,4 @@
-// Relight (experimental), the occluder lookup table (lut on; CORTAO's occluder lookup table, built for Vesta SR's own
+// Relight (experimental), the occluder lookup table (lut on; CORTAO's occluder lookup table, built for VestaSR's own
 // 32 rays - rayDir, ao_common.hlsli - once, on the GPU): for a circular occluder in tangent space, its direction (Lambert
 // equal-area, 32 x 32 over the sphere) and its size (occR, sqrt-spaced: 32 steps up to 2), the bits of the
 // 32 rays it blocks. The main pass then reads one texel an occluder in place of testing each ray - 32 rays for about

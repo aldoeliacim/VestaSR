@@ -1,7 +1,7 @@
-//! Vesta SR on D3D11: the convert, motion, upscale and sharpening passes of the D3D12 upscaler,
+//! VestaSR on D3D11: the convert, motion, upscale and sharpening passes of the D3D12 upscaler,
 //! compiled to SM 5.0 and run on the game's device context. Feature level 11_0 is all it needs: at
 //! most 5 UAVs a pass, no typed UAV loads (every pass writes its UAVs and reads its inputs as
-//! shader resources), the shaders FP32. The context's compute stage bindings Vesta SR touches are
+//! shader resources), the shaders FP32. The context's compute stage bindings VestaSR touches are
 //! put back as they were after each upscale. Vesta Relight (the AO / GI) is D3D12's and Vulkan's.
 //!
 //! There is no fxc at build time here: the HLSL is embedded as source (`shaders/*.hlsl`) and
@@ -320,7 +320,7 @@ fn compile_shader(
     cs
 }
 
-/// The compute stage's bindings Vesta SR uses, as the game left them.
+/// The compute stage's bindings VestaSR uses, as the game left them.
 struct SavedCs {
     cs: Option<ID3D11ComputeShader>,
     cb: Option<ID3D11Buffer>,
@@ -534,7 +534,7 @@ impl UpscalerD3D11 {
         let Some(dev) = self.dev.clone() else { return false };
         let fl = unsafe { dev.GetFeatureLevel() };
         if fl.0 < D3D_FEATURE_LEVEL_11_0.0 {
-            vesta_log(&format!("D3D11: feature level 0x{:x} - Vesta SR needs 11_0\n", fl.0));
+            vesta_log(&format!("D3D11: feature level 0x{:x} - VestaSR needs 11_0\n", fl.0));
             return false;
         }
         self.cs_convert = compile_shader(&dev, "convert", HLSL_CONVERT, c"convert.hlsl", &[]);
@@ -728,7 +728,7 @@ impl UpscalerD3D11 {
             od.Format.0,
             if uav { "bound for unordered access" } else { "NOT bound for unordered access" },
             if store { "supported" } else { "NOT reported supported" },
-            if self.out_ok { "" } else { " - Vesta SR does not write it" }
+            if self.out_ok { "" } else { " - VestaSR does not write it" }
         ));
         self.out_ok
     }

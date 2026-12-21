@@ -3,9 +3,9 @@
 //!
 //! The provider answers the upscaler's part itself: upscale contexts (D3D12 or Vulkan, by the
 //! backend the game describes) and their dispatches, the quality-mode and jitter queries, the
-//! version queries, FSR 3.1's velocity factor and reactiveness scale (Vesta SR's frame weight).
+//! version queries, FSR 3.1's velocity factor and reactiveness scale (VestaSR's frame weight).
 //! Other effects are refused (`FFX_API_RETURN_NO_PROVIDER`), and a reactive mask the game asks to
-//! have generated is not drawn and not read (Vesta SR derives its own).
+//! have generated is not drawn and not read (VestaSR derives its own).
 //!
 //! AMD's DLL alongside, renamed `<this DLL's name>.orig.dll`, is optional (Windows): every other
 //! effect goes to it, an upscale context also gets AMD's FSR (the toggle key switches between
@@ -34,7 +34,7 @@ use crate::types::VestaFrame;
 #[cfg(windows)]
 use crate::upscaler_d3d12::UpscalerD3D12;
 
-/// Frame generation contexts (Windows): Vesta SR's own in-between images.
+/// Frame generation contexts (Windows): VestaSR's own in-between images.
 #[cfg(windows)]
 struct FgCtx {
     fg: crate::fg::Fg,
@@ -81,13 +81,13 @@ fn qpc_now() -> i64 {
     c
 }
 
-/// Vesta SR's provider id in the version queries ("VESTA", version 1).
+/// VestaSR's provider id in the version queries ("VESTA", version 1).
 const VERSION_ID: u64 = 0x0056455354410001;
 
 /// The name the provider reports: the FSR version first, which OptiScaler reads to send FSR 3.1's
 /// settings.
-const VERSION_NAME_CSTR: &str = concat!("Vesta SR (FSR 3.1.5 API) ", env!("CARGO_PKG_VERSION"), "\0");
-pub const VERSION_NAME: &str = concat!("Vesta SR (FSR 3.1.5 API) ", env!("CARGO_PKG_VERSION"));
+const VERSION_NAME_CSTR: &str = concat!("VestaSR (FSR 3.1.5 API) ", env!("CARGO_PKG_VERSION"), "\0");
+pub const VERSION_NAME: &str = concat!("VestaSR (FSR 3.1.5 API) ", env!("CARGO_PKG_VERSION"));
 
 /// `g_mu` and `g_ctx` in one: the lock guards the set of the contexts a game holds, and every
 /// entry point holds it for its whole call.
@@ -130,7 +130,7 @@ impl Backend {
 
 /// One upscale context a game holds.
 struct UpscaleCtx {
-    /// Vesta SR's upscaler (none: only AMD's FSR, the original DLL's).
+    /// VestaSR's upscaler (none: only AMD's FSR, the original DLL's).
     backend: Option<Backend>,
     /// Whether the dispatches go to ours (the toggle key switches to AMD's when it is alongside).
     use_ours: bool,
@@ -152,7 +152,7 @@ struct UpscaleCtx {
     lastOh: u32,
     sizeLogs: u32,
     /// The reactive masks the game asked to have generated: nothing draws them here, so an
-    /// upscale that passes one gets no reactive mask instead, and Vesta SR derives its own
+    /// upscale that passes one gets no reactive mask instead, and VestaSR derives its own
     /// (auto_reactive) rather than reading a stale texture.
     ungenerated: [usize; 4],
     ungeneratedNext: u32,
@@ -192,7 +192,7 @@ impl UpscaleCtx {
     }
 }
 
-/// The frame weight from FSR 3.1's settings, so the presets land on Vesta SR's steps.
+/// The frame weight from FSR 3.1's settings, so the presets land on VestaSR's steps.
 fn frame_weight_of(c: &UpscaleCtx) -> f32 {
     let v = if c.velocity >= 0.0 { c.velocity } else { 1.0 };
     let r = if c.reactiveness >= 0.0 { c.reactiveness } else { 1.0 };
@@ -344,13 +344,13 @@ fn orig() -> Option<&'static Orig> {
         let dot = p.rfind('.')?;
         let orig_path = format!("{}.orig.dll", &p[..dot]);
         if !std::path::Path::new(&orig_path).exists() {
-            vesta_log(&format!("no {}: Vesta SR alone (no frame generation)\n", orig_path));
+            vesta_log(&format!("no {}: VestaSR alone (no frame generation)\n", orig_path));
             return None;
         }
         let lib = match libloading::Library::new(&orig_path) {
             Ok(l) => l,
             Err(_) => {
-                vesta_log(&format!("cannot load {}: Vesta SR alone\n", orig_path));
+                vesta_log(&format!("cannot load {}: VestaSR alone\n", orig_path));
                 return None;
             }
         };
@@ -536,7 +536,7 @@ pub unsafe extern "C" fn ffxCreateContext(
     }
     log_chain("ffxCreateContext", desc);
     if (*desc).type_ == ffx::FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATION {
-        // (frame generation: Vesta SR's in-between images, AMD's context and swap chain when AMD's DLL
+        // (frame generation: VestaSR's in-between images, AMD's context and swap chain when AMD's DLL
         // is alongside)
         #[cfg(windows)]
         {
@@ -559,9 +559,9 @@ pub unsafe extern "C" fn ffxCreateContext(
                 if !want {
                     "AMD's"
                 } else if amd {
-                    "AMD's, Vesta SR's in-between images"
+                    "AMD's, VestaSR's in-between images"
                 } else {
-                    "Vesta SR's alone"
+                    "VestaSR's alone"
                 }
             ));
             if rc != ffx::FFX_API_RETURN_OK || !want {
@@ -570,7 +570,7 @@ pub unsafe extern "C" fn ffxCreateContext(
             let fg = crate::fg::Fg::new((*be).device, (*fd).flags, (*fd).displaySize.width, (*fd).displaySize.height);
             if !fg.ok() {
                 vesta_log(&format!(
-                    "frame generation: Vesta SR's failed{}\n",
+                    "frame generation: VestaSR's failed{}\n",
                     if amd { ", AMD's instead" } else { "" }
                 ));
                 return if amd { ffx::FFX_API_RETURN_OK } else { ffx::FFX_API_RETURN_ERROR_RUNTIME_ERROR };
@@ -646,7 +646,7 @@ pub unsafe extern "C" fn ffxCreateContext(
     let mut real: ffx::ffxContext = std::ptr::null_mut();
     if let Some(o) = orig() {
         if (o.create)(&mut real, desc, memCb) != ffx::FFX_API_RETURN_OK {
-            vesta_log("AMD's upscale context failed (Vesta SR only)\n");
+            vesta_log("AMD's upscale context failed (VestaSR only)\n");
             real = std::ptr::null_mut();
         }
     }
@@ -658,7 +658,7 @@ pub unsafe extern "C" fn ffxCreateContext(
             if up.ok() {
                 backend = Some(Backend::Dx12(up));
             } else {
-                vesta_log("Vesta SR (D3D12): pipelines failed\n");
+                vesta_log("VestaSR (D3D12): pipelines failed\n");
             }
         }
     } else if have_vk {
@@ -674,7 +674,7 @@ pub unsafe extern "C" fn ffxCreateContext(
             #[cfg(windows)]
             crate::overlay::install_window();
         } else {
-            vesta_log("Vesta SR (Vulkan): setup failed\n");
+            vesta_log("VestaSR (Vulkan): setup failed\n");
         }
     }
     if backend.is_none() && real.is_null() {
@@ -685,7 +685,7 @@ pub unsafe extern "C" fn ffxCreateContext(
     if platform::config().compare {
         vesta_log(&format!(
             "comparison: {}\n",
-            if compare { "on (Vesta SR left, AMD's FSR right)" } else { "needs AMD's DLL alongside, off" }
+            if compare { "on (VestaSR left, AMD's FSR right)" } else { "needs AMD's DLL alongside, off" }
         ));
     }
     let mut c = Box::new(UpscaleCtx::new(backend, real, ci));
@@ -695,9 +695,9 @@ pub unsafe extern "C" fn ffxCreateContext(
     set.insert(c as usize);
     *context = c as ffx::ffxContext;
     let what = match &(*c).backend {
-        Some(Backend::Vk(_)) => "Vesta SR (Vulkan)",
+        Some(Backend::Vk(_)) => "VestaSR (Vulkan)",
         #[cfg(windows)]
-        Some(Backend::Dx12(_)) => "Vesta SR (D3D12)",
+        Some(Backend::Dx12(_)) => "VestaSR (D3D12)",
         None => "FSR",
     };
     vesta_log(&format!("upscale context {}: {} (AMD's FSR {})\n", fmt_ptr(c), what, fmt_ptr((*c).real)));
@@ -717,7 +717,7 @@ pub unsafe extern "C" fn ffxDestroyContext(
         if let Some(fptr) = fptr {
             let f = Box::from_raw(fptr.0);
             vesta_log(&format!(
-                "frame generation context destroyed after {} in-between images of Vesta SR's\n",
+                "frame generation context destroyed after {} in-between images of VestaSR's\n",
                 f.fg.generated()
             ));
             let own = f.own;
@@ -741,7 +741,7 @@ pub unsafe extern "C" fn ffxDestroyContext(
         None => 0,
     };
     vesta_log(&format!(
-        "upscale context {} destroyed after {} dispatches ({} Vesta SR)\n",
+        "upscale context {} destroyed after {} dispatches ({} VestaSR)\n",
         fmt_ptr(cptr),
         c.dispatches,
         n
@@ -758,7 +758,7 @@ pub unsafe extern "C" fn ffxDestroyContext(
     ffx::FFX_API_RETURN_OK
 }
 
-/// FSR 3.1's velocity factor and reactiveness scale (0 - 1, both 1 by default): Vesta SR's frame
+/// FSR 3.1's velocity factor and reactiveness scale (0 - 1, both 1 by default): VestaSR's frame
 /// weight.
 #[no_mangle]
 pub unsafe extern "C" fn ffxConfigure(
@@ -770,7 +770,7 @@ pub unsafe extern "C" fn ffxConfigure(
     if let Some(k) = fg_key(context) {
         let own = fg_map().lock().unwrap().get(&k).map(|p| (*p.0).own).unwrap_or(false);
         if own {
-            return ffx::FFX_API_RETURN_OK; // (Vesta SR's own frame generation context: nothing to configure)
+            return ffx::FFX_API_RETURN_OK; // (VestaSR's own frame generation context: nothing to configure)
         }
     }
     let set = g_ctx().lock().unwrap();
@@ -975,7 +975,7 @@ pub unsafe extern "C" fn ffxDispatch(
             if !c.ungeneratedLogged {
                 c.ungeneratedLogged = true;
                 vesta_log(&format!(
-                    "reactive mask generation: the mask {} is not drawn, Vesta SR derives its own\n",
+                    "reactive mask generation: the mask {} is not drawn, VestaSR derives its own\n",
                     fmt_ptr(out)
                 ));
             }
@@ -1008,7 +1008,7 @@ pub unsafe extern "C" fn ffxDispatch(
         }
         vesta_log(&format!(
             "toggle: {} from dispatch {}\n",
-            if c.use_ours { "Vesta SR" } else { "AMD's FSR" },
+            if c.use_ours { "VestaSR" } else { "AMD's FSR" },
             c.dispatches
         ));
     }
@@ -1021,7 +1021,7 @@ pub unsafe extern "C" fn ffxDispatch(
             c.reset_real = true;
         }
         vesta_log(&format!(
-            "comparison {} from dispatch {} (Vesta SR left, AMD's FSR right)\n",
+            "comparison {} from dispatch {} (VestaSR left, AMD's FSR right)\n",
             if c.compare { "on" } else { "off" },
             c.dispatches
         ));
@@ -1166,13 +1166,13 @@ pub unsafe extern "C" fn ffxDispatch(
                 None => 0,
             };
             if n == 1 || n % 3600 == 0 {
-                vesta_log(&format!("Vesta SR ran (frame {})\n", n));
+                vesta_log(&format!("VestaSR ran (frame {})\n", n));
             }
             return ffx::FFX_API_RETURN_OK;
         }
         if FAILS.fetch_add(1, Ordering::Relaxed) < 5 {
             vesta_log(&format!(
-                "Vesta SR could not run this dispatch{}\n",
+                "VestaSR could not run this dispatch{}\n",
                 if !c.real.is_null() { ": AMD's FSR instead" } else { "" }
             ));
         }

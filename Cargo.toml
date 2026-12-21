@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.85"
 license-file = "LICENSE"
-description = "Vesta SR: a temporal super-resolution upscaler, as a FidelityFX API provider"
+description = "VestaSR: a temporal super-resolution upscaler, as a FidelityFX API provider"
 repository = "https://github.com/aldoeliacim/VestaSR"
 
 [lib]

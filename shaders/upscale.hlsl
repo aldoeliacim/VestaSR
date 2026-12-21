@@ -1,8 +1,8 @@
-// Vesta SR's upscale. Output size.
+// VestaSR's upscale. Output size.
 // t0 = the previous history, t1 = the convert pass's (xy motion in NDC), t2 = the colour, t3 = the motion
 // pass's (the motion checks, the derived reactive mask), t4 = the change's 1 x 1, t6 = the game's reactive mask
 // (optional), t7 = the previous stability levels.
-// u0 = the history (rgb in Vesta SR's encoded domain), u1 = the game's output (the colour decoded back to the game's
+// u0 = the history (rgb in VestaSR's encoded domain), u1 = the game's output (the colour decoded back to the game's
 // domain; fused or a debug view - else the sharpening writes it), u2 = the stability levels (R8 - the RGB10A2 history's
 // alpha has 2 bits -, R8G8 with the anti-shimmer's state).
 //   The current frame: the 3x3 render samples around the pixel, each where its jitter put it, weighted by a round
@@ -269,7 +269,7 @@ void main(uint2 id : SV_DispatchThreadID, uint2 gid : SV_GroupID, uint li : SV_G
     if (debugView > 0.5 && debugView < 1.5) { put(id, float3(saturate(abs(0.5 * mda4.xy * os) * 64.0), 0.0), float2(0.0, 0.5), 1.0); return; }
     // (debug view 7, the jitter: a plot in the top right corner - this frame's jitter a red dot, the last ~30 frames'
     // fading white, kept in the history there. A sequence as FSR expects: dots spread evenly over the box; one dot, a
-    // line or a cluster: the game's jitter missing, or not reaching Vesta SR as it should. The rest of the image as usual)
+    // line or a cluster: the game's jitter missing, or not reaching VestaSR as it should. The rest of the image as usual)
     [branch] if (debugView > 6.5 && debugView < 7.5) {
         float bs = floor(192.0 * os.y / 1080.0), mg = floor(16.0 * os.y / 1080.0);
         float2 pp = float2(id) + 0.5 - float2(os.x - mg - bs, mg);

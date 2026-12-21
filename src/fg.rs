@@ -1,8 +1,8 @@
-//! Vesta SR's frame generation on D3D12: the in-between images the FidelityFX frame generation
+//! VestaSR's frame generation on D3D12: the in-between images the FidelityFX frame generation
 //! dispatch asks for, made by the motion-field warp (shaders `fg_*.hlsl`) instead of AMD's
 //! interpolation. AMD's frame generation context and its swapchain stay - the presentation, the
 //! pacing, the UI composition are AMD's -: the game's (or OptiScaler's) frame generation callback
-//! dispatches the frame generation on the context, through this DLL, and Vesta SR answers it.
+//! dispatches the frame generation on the context, through this DLL, and VestaSR answers it.
 //!
 //!   prepare: with the FG prepare dispatch (the game's command list) - this frame's motion field
 //!   from its depth and motion vectors, and its 3 x 3's extremes. generate: with the FG dispatch
@@ -68,7 +68,7 @@ impl Res {
         self.0.is_null()
     }
 
-    /// The resource pointer of one of Vesta SR's own textures (borrowed, not AddRef'd).
+    /// The resource pointer of one of VestaSR's own textures (borrowed, not AddRef'd).
     fn of(t: &Tex) -> Res {
         match &t.res {
             Some(r) => Res(r.as_raw()),
@@ -97,7 +97,7 @@ impl Res {
     }
 }
 
-/// One of Vesta SR's own textures (the original's `Tex`).
+/// One of VestaSR's own textures (the original's `Tex`).
 #[derive(Default)]
 struct Tex {
     res: Option<ID3D12Resource>,
@@ -175,7 +175,7 @@ fn uav_barrier(cl: &ID3D12GraphicsCommandList, r: Res) {
     unsafe { cl.ResourceBarrier(&[b]) };
 }
 
-/// Transitions one of Vesta SR's textures (no barrier when it is already in `to`).
+/// Transitions one of VestaSR's textures (no barrier when it is already in `to`).
 fn transition(cl: &ID3D12GraphicsCommandList, t: &mut Tex, to: D3D12_RESOURCE_STATES) {
     if t.state == to || t.res.is_none() {
         return;
@@ -185,7 +185,7 @@ fn transition(cl: &ID3D12GraphicsCommandList, t: &mut Tex, to: D3D12_RESOURCE_ST
     t.state = to;
 }
 
-/// One texture of Vesta SR's own (the original's `makeTex`).
+/// One texture of VestaSR's own (the original's `makeTex`).
 fn make_tex(dev: &ID3D12Device, t: &mut Tex, w: u32, h: u32, f: DXGI_FORMAT, uav: bool) -> bool {
     let hp = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
     let mut rd = D3D12_RESOURCE_DESC::default();
@@ -216,7 +216,7 @@ fn make_tex(dev: &ID3D12Device, t: &mut Tex, w: u32, h: u32, f: DXGI_FORMAT, uav
     true
 }
 
-/// Releases one of Vesta SR's textures.
+/// Releases one of VestaSR's textures.
 fn drop_tex(t: &mut Tex) {
     t.res = None;
     *t = Tex::default();

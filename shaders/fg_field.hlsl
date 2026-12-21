@@ -1,4 +1,4 @@
-// Vesta SR's frame generation: this frame's motion field (fg_common.hlsli), at the render size, from the game's depth
+// VestaSR's frame generation: this frame's motion field (fg_common.hlsli), at the render size, from the game's depth
 // and motion vectors, and of each pixel's 3 x 3 the farthest's vector, the nearest distance and the farthest - run with
 // the FG prepare dispatch, on the game's command list. t0 = depth, t1 = motion vectors, u0 = the field, u1 = the 3 x 3
 // (RGBA16F both).

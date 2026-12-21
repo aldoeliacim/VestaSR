@@ -1,4 +1,4 @@
-# Vesta SR settings (`vesta.ini`)
+# VestaSR settings (`vesta.ini`)
 
 `vesta.ini` sits next to the library the game loads — `libamd_fidelityfx_vk.so` on Linux,
 `amd_fidelityfx_vk.dll` (or the name it is installed under) on Windows — and `vesta.log` is
@@ -18,8 +18,8 @@ Format, as `src/platform.rs` reads it:
 
 | Key | Default | Range | What it does |
 | --- | --- | --- | --- |
-| `version` | `0.1.0` | — | The Vesta SR version the file was written for. The install scripts read it and write it back; the library ignores it. |
-| `enabled` | `1` | `0`, `1` | `1`: the game's FSR upscale option renders through Vesta SR. `0`: the provider refuses upscale contexts, so the game keeps its own upscaler — AMD's, which the install scripts keep beside yours as `<name>.orig.dll`. |
+| `version` | `0.1.0` | — | The VestaSR version the file was written for. The install scripts read it and write it back; the library ignores it. |
+| `enabled` | `1` | `0`, `1` | `1`: the game's FSR upscale option renders through VestaSR. `0`: the provider refuses upscale contexts, so the game keeps its own upscaler — AMD's, which the install scripts keep beside yours as `<name>.orig.dll`. |
 | `sharpness` | `0.6` | `0` – `1` | `0` soft, `0.6` the image as reconstructed, `1` sharpened. In motion the image is sharpened more, the higher the value. With `sharpen_mode=0` and `0.6` the sharpening pass is skipped (same cost as off). |
 | `frame_weight` | `2.0` | `0.25` – `4` | The weight of each new frame against the accumulated image. Lower is steadier and smoother, with more trailing in motion; higher is crisper in motion, with more shimmer and noise. Below 1.5x the ratio the weight in use is halved at 1x (native AA) and eases back by 1.5x; the value in the file is kept. |
 | `frame_weight_override` | `0` | `0`, `1` | `1`: `frame_weight` wins over the weight the game's FSR settings set (through the FidelityFX API's velocity factor and reactiveness scale). |
@@ -36,7 +36,7 @@ Format, as `src/platform.rs` reads it:
 | `curve` | the five points below | 2 – 8 points, each `x,y` in `[0, 1]`, strictly increasing in `x` | The image's tone curve, applied per channel through the points' natural cubic spline in `[0, 1]`. Default `0,0 0.1195,0.08962 0.2516,0.261 0.4858,0.522 1,1` (a darker low end, the mids slightly lifted). `0,0 1,1` is no curve. A malformed line is ignored. |
 | `log_dispatches` | `3` if `[debug] enabled`, else `0` | integer | How many upscale dispatches `vesta.log` describes in full (sizes, jitter, sharpness, exposure, the descriptors' chain). Sizes are also logged for the first 32 changes. `0`: none. |
 | `log_passes` | `0` | `0`, `1` | `1`: each pass's GPU time in the log. Read into the configuration; not acted on yet in this version. |
-| `frame_gen_amd` | `0` | `0`, `1` | `1`: hand frame generation to AMD's frame-generation provider instead of Vesta SR's. Read into the settings; frame generation is not ported yet, so it has no effect. |
+| `frame_gen_amd` | `0` | `0`, `1` | `1`: hand frame generation to AMD's frame-generation provider instead of VestaSR's. Read into the settings; frame generation is not ported yet, so it has no effect. |
 
 ## The reconstruction's knobs
 
@@ -74,7 +74,7 @@ with. Change one at a time.
 | `depth_stab_from` | `30.0` | metres | The distance from which `depth_stab` applies (in full from twice it). |
 | `history_10bit` | `1` | `0`, `1` | `1`: a 10-bit history format when the output allows it; `0`: 16-bit float. |
 | `fp16` | `0` | `0`, `1` | `1`: the DirectX 12 main pass in native 16-bit. Read into the settings; the Vulkan path does not use it. |
-| `auto_reactive` | `0.5` | no clamp | The reactive mask Vesta SR derives itself when the game supplies none. `0` off. |
+| `auto_reactive` | `0.5` | no clamp | The reactive mask VestaSR derives itself when the game supplies none. `0` off. |
 | `stab_step` | `0.34` | `> 0.01` | The stability's step per frame. A value at or below `0.01` reads as `0.34`. |
 
 ## Relight: the AO / GI keys
@@ -120,7 +120,7 @@ shaders under `shaders/ao*.hlsl`.
 | Key | Default | Range | What it does |
 | --- | --- | --- | --- |
 | `enabled` | `0` | `0`, `1` | `1`: `vesta.log` describes the first upscales in full (and sets `log_dispatches`' default to `3`). `0`: the default is `0` unless `log_dispatches` says otherwise. |
-| `indicator` | `0` | `0`, `1` | `1`: a small pink Vesta face in the top-left corner while Vesta SR upscales. Also read from `[vesta]`; `[debug]`'s value wins when both are present. |
+| `indicator` | `0` | `0`, `1` | `1`: a small pink Vesta face in the top-left corner while VestaSR upscales. Also read from `[vesta]`; `[debug]`'s value wins when both are present. |
 
 ## Read but not acted on yet
 
@@ -129,7 +129,7 @@ build does not use them:
 
 - `compare` — the side-by-side comparison against the game's own upscaler.
 - `log_passes` — per-pass GPU times.
-- `frame_gen_amd` — AMD's frame generation instead of Vesta SR's.
+- `frame_gen_amd` — AMD's frame generation instead of VestaSR's.
 - `fp16`, `ao_resolution_mode`, `ao_checker_gi_half`, `ao_checker_fused_fill`,
   `ao_full_size_two_pass`, `ao_blue_noise`, `ao_gi_interleave` — DirectX 12-only paths of the
   upscaler and Relight.

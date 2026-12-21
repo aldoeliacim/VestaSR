@@ -1,4 +1,4 @@
-// Vesta SR's motion pass: the motion checks and the derived reactive mask. Render size - once per render pixel, not per output pixel
+// VestaSR's motion pass: the motion checks and the derived reactive mask. Render size - once per render pixel, not per output pixel
 // (the upscale did them per output pixel: 8 reads of the motion at each, ratio^2 times over the same render pixels).
 // u0 (RGBA8): x = the motion's change against its neighbours' (rj), y = the disocclusion, z = the
 // derived reactive mask, w = this pixel's encoded luma - the next frame's reactive test reads it where the pixel went.

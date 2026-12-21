@@ -1,7 +1,7 @@
 // Relight (experimental): ambient occlusion and global illumination (aoprep, aomain, aocompose - D3D12, render size),
 // after CORTAO (Circular Occluder Ray-Traced Ambient Occlusion, Daniel Isheden - MIT):
 // the depth around each pixel sampled into circular occluders, a fixed set of rays across the hemisphere traced against
-// them - each ray blocked or not, a bit. The occlusion: the share of rays blocked. The GI (Vesta SR's extension): each
+// them - each ray blocked or not, a bit. The occlusion: the share of rays blocked. The GI (VestaSR's extension): each
 // ray takes the colour of the occluder that blocked it first - one bounce of what the screen shows, the occluders' own
 // light toward the pixel. Their own root constants, not common.hlsli's.
 

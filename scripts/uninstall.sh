@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Removes Vesta SR from a folder install.sh (or install.ps1) installed it into: the game's files back from
-# <folder>/vesta-backup/ (after a hash check) - AMD's, and Intel's libxess.dll - Vesta SR's own files removed.
+# Removes VestaSR from a folder install.sh (or install.ps1) installed it into: the game's files back from
+# <folder>/vesta-backup/ (after a hash check) - AMD's, and Intel's libxess.dll - VestaSR's own files removed.
 #   uninstall.sh <folder>
 set -euo pipefail
 
@@ -30,7 +30,7 @@ for n in libamd_fidelityfx_vk.so amd_fidelityfx_dx12.dll amd_fidelityfx_loader_d
         atomic_copy "$saved" "$target"
         rm -f -- "$orig"
         echo "restored the game's $n"
-    elif [ -f "$target" ] && grep -aq "Vesta SR" "$target"; then
+    elif [ -f "$target" ] && grep -aq "VestaSR" "$target"; then
         if [ -f "$orig" ]; then
             # (no backup: the game's copy)
             mv -f -- "$orig" "$target"
@@ -38,7 +38,7 @@ for n in libamd_fidelityfx_vk.so amd_fidelityfx_dx12.dll amd_fidelityfx_loader_d
         else
             # (installed alone - no game file was there)
             rm -f -- "$target"
-            echo "removed Vesta SR's $n"
+            echo "removed VestaSR's $n"
         fi
     fi
 done

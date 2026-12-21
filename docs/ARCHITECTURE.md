@@ -34,6 +34,6 @@ the layouts they came in.
 
 The FFX API harness creates a windowless Vulkan device, loads a provider's shared object, makes an
 upscale context and dispatches 40 frames of a synthetic scene (960x536 -> 1920x1080), then prints
-the output hash and PSNR against the scene drawn at output size. Vesta SR produces the reference
+the output hash and PSNR against the scene drawn at output size. VestaSR produces the reference
 output hash for the panning run (adc1ebcd, PSNR 23.92 dB), the still run (b8e9cdca, 26.38 dB) and
 the jittered run (40924122, 24.77 dB).

@@ -1,4 +1,4 @@
-//! The XeSS export forwards: every `libxess.dll` export Vesta SR's proxy does not implement is
+//! The XeSS export forwards: every `libxess.dll` export VestaSR's proxy does not implement is
 //! forwarded by name to the game's own copy (`libxess_orig.dll`), as the reference build did with
 //! linker `/export` pragmas. A `.def` file with the forwarders is handed to the linker here.
 

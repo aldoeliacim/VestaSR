@@ -2,7 +2,7 @@
 // the filtered occlusion and bounce light (aofilter.hlsl)): blended with their history where the pixel was - x temporal, less
 // with the image's motion. The history reprojected by the game's motion vectors; its 4 taps each rejected by its depth
 // against this one's (2 %) before the bilinear, the result clamped to the current 5-tap neighbourhood's range - the
-// main pass' noise (per pixel and per frame) evened out over the frames, Vesta SR's own accumulation taking the rest.
+// main pass' noise (per pixel and per frame) evened out over the frames, VestaSR's own accumulation taking the rest.
 // t0 = the prepass' normal and depth, t1 = the filtered (GI rgb, occlusion a), t2 = the history, t3 = its depth,
 // t4 = the game's motion vectors; u0 = this frame's (the next one's history, and the composition's), u1 = its depth
 // (its history's length in the low 4 bits: hdPack).

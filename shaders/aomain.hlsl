@@ -1,8 +1,8 @@
-// Vesta SR's experimental AO / GI, the main pass (render size, or half: halfRes) - CORTAO's (MIT)
+// VestaSR's experimental AO / GI, the main pass (render size, or half: halfRes) - CORTAO's (MIT)
 // main pass, plus the GI:
 //   `samples` (4 - 32) samples on a golden-angle spiral over a disc around the pixel, facing the camera (its radius: the
 // occluders' reach in view space, capped to a share of the screen), rotated and dithered by a per-frame noise -
-// Vesta SR's accumulation averages it. Each sample within reach and above the pixel's surface is a circular occluder:
+// VestaSR's accumulation averages it. Each sample within reach and above the pixel's surface is a circular occluder:
 // its size by the sample's share of the disc and its slope to the camera (CORTAO's slope compensation), moved one
 // radius into its surface when it faces the pixel (no self-occlusion), left as it is when it faces away (a backface;
 // flags 1, backface boost: x its slope again). Rays over the hemisphere (cosine-distributed: a golden spiral on the unit disc,
@@ -166,7 +166,7 @@ void main(uint2 id : SV_DispatchThreadID) {
     // (the pixel pushed off its surface by about a pixel: no self-occlusion)
     P += n * (1.41421356 * tanX * rsRcp.x * z);
     // the noise: the spiral's rotation and radial dither, the rays' rotation - per pixel and per frame (a fixed pattern
-    // streaked: neighbours' samples on the same texels of a bright strip, in blocks); the filters and Vesta SR's accumulation
+    // streaked: neighbours' samples on the same texels of a bright strip, in blocks); the filters and VestaSR's accumulation
     // even it out
     // (FastGI's 8-frame cycle: the noise the same every 8 frames - the temporal smoothing's mean a fixed one)
     float frm = float((uint)frame & 7u);

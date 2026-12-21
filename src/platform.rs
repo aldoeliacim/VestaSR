@@ -14,8 +14,8 @@ use std::sync::{Mutex, OnceLock};
 use crate::log;
 use crate::settings::VestaSettings;
 
-/// `Vesta SR 0.1.0` (the original's `VESTA_VERSION_NAME`): the log's first line names it.
-pub const VESTA_VERSION_NAME: &str = concat!("Vesta SR ", env!("CARGO_PKG_VERSION"));
+/// `VestaSR 0.1.0` (the original's `VESTA_VERSION_NAME`): the log's first line names it.
+pub const VESTA_VERSION_NAME: &str = concat!("VestaSR ", env!("CARGO_PKG_VERSION"));
 
 /// The configuration (`VestaConfig`): only what the provider reads.
 #[derive(Clone, Debug)]
@@ -25,7 +25,7 @@ pub struct VestaConfig {
     pub enabled: bool,
     /// `[debug] enabled`: the log in full, the toggle key and the debug lines.
     pub debug: bool,
-    /// The key that switches between Vesta SR and the game's own upscaler (0: none).
+    /// The key that switches between VestaSR and the game's own upscaler (0: none).
     pub toggleKey: i32,
     /// The key that reads `vesta.ini` again while playing (0: none).
     pub reloadKey: i32,
@@ -33,7 +33,7 @@ pub struct VestaConfig {
     pub compareKey: i32,
     /// The key that opens the in-game menu (0: none).
     pub menuKey: i32,
-    /// 1: Vesta SR's in-between images for a frame generation context.
+    /// 1: VestaSR's in-between images for a frame generation context.
     pub frameGen: i32,
     /// `log_dispatches`: the first N dispatches are logged in full.
     pub logDispatches: i32,
@@ -75,7 +75,7 @@ impl Default for VestaConfig {
 #[derive(Clone, Debug)]
 #[allow(non_snake_case)]
 pub struct VestaStats {
-    /// Vesta SR's passes on the GPU, a few frames late; 0: unknown.
+    /// VestaSR's passes on the GPU, a few frames late; 0: unknown.
     pub upscaleMs: f32,
     pub rw: u32,
     pub rh: u32,

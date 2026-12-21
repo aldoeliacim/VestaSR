@@ -118,7 +118,7 @@ pub fn float_format(f: vk::Format) -> bool {
     )
 }
 
-/// The sharpening pipeline for an output format (-1: none - a format Vesta SR cannot write).
+/// The sharpening pipeline for an output format (-1: none - a format VestaSR cannot write).
 pub fn sharpen_variant(f: vk::Format) -> i32 {
     match f {
         vk::Format::R16G16B16A16_SFLOAT => 0,

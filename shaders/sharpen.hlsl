@@ -1,4 +1,4 @@
-// Vesta SR's sharpening (output size): a contrast-adaptive sharpen of the history just written - in its perceptual
+// VestaSR's sharpening (output size): a contrast-adaptive sharpen of the history just written - in its perceptual
 // domain - into the game's output. Each channel: the centre against its 4 neighbours, by as much as the neighbourhood
 // leaves room before black or white (the room to the clip over the peak, square-rooted, as AMD's CAS): flat areas and
 // strong edges are left almost alone, fine detail gains contrast without halos. The scale: at rest below 0.6 a soft

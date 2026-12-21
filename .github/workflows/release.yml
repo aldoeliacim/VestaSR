@@ -62,5 +62,5 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "VestaSR-$tag-windows.zip" "VestaSR-$tag-linux.tar.gz" --clobber
           else
-            gh release create "$tag" "VestaSR-$tag-windows.zip" "VestaSR-$tag-linux.tar.gz" --title "Vesta SR ${tag#v}" --generate-notes
+            gh release create "$tag" "VestaSR-$tag-windows.zip" "VestaSR-$tag-linux.tar.gz" --title "VestaSR ${tag#v}" --generate-notes
           fi

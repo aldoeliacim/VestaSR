@@ -1,4 +1,4 @@
-// Vesta SR's frame generation: each pixel of this frame's field moved back to where it is at t (render size). The splat
+// VestaSR's frame generation: each pixel of this frame's field moved back to where it is at t (render size). The splat
 // (u0, R32_UINT, cleared to 0 first): of what lands on each pixel, the nearest kept - an atomic max of a key larger the
 // nearer -, so a thin post or an edge is never lost however far it moves from what was around it. With
 // FG_SPLAT_MOTION, a second pass: the field of each landing place's winner written there (u0, RGBA16F; u1 = the
