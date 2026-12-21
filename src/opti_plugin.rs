@@ -620,13 +620,12 @@ pub unsafe extern "system" fn OptiPluginInit(api: *const OptiPluginApi, plugin: 
     platform::ensure_init();
     API.store(api as *mut OptiPluginApi, Ordering::SeqCst);
     PLUGIN.store(plugin, Ordering::SeqCst);
+    platform::set_settings_override(apply_ini);
     {
         let mut s = platform::settings();
         apply_ini(&mut s);
         platform::set_settings(&s);
     }
-    // (the reference also hands apply_ini / save_held to the host as its settings-override and
-    //  settings-save hooks: platform.rs has neither yet, both are pub for when it does)
     let ok = register_tab(
         api.as_ref().unwrap(),
         plugin,

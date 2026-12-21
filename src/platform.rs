@@ -120,6 +120,17 @@ impl Default for VestaStats {
     }
 }
 
+/// A hook applied to the settings each time `vesta.ini` is read (the OptiScaler plugin's values:
+/// they win over `vesta.ini`'s).
+pub type SettingsOverride = fn(&mut VestaSettings);
+
+static SETTINGS_OVERRIDE: OnceLock<Mutex<Option<SettingsOverride>>> = OnceLock::new();
+
+/// Sets the hook `vesta.ini` reads apply over the file's values.
+pub fn set_settings_override(f: SettingsOverride) {
+    *SETTINGS_OVERRIDE.get_or_init(|| Mutex::new(None)).lock().unwrap() = Some(f);
+}
+
 static CFG: OnceLock<Mutex<VestaConfig>> = OnceLock::new();
 static STATS: OnceLock<Mutex<VestaStats>> = OnceLock::new();
 static DIR: OnceLock<String> = OnceLock::new();
@@ -491,6 +502,12 @@ pub fn load_config() {
     c.gameSharpness = I("game_sharpness", -1) as i32;
     s.indicator = ini.num("debug", "indicator", ini.num("vesta", "indicator", 0)) != 0;
     s.debugView = I("debug_view", 0) as i32;
+    {
+        let ov = *SETTINGS_OVERRIDE.get_or_init(|| Mutex::new(None)).lock().unwrap();
+        if let Some(f) = ov {
+            f(&mut s);
+        }
+    }
     c.s = s;
     let m = c.clone();
     *cfg().lock().unwrap() = c;
