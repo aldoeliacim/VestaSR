@@ -21,9 +21,20 @@ pub fn open(dir: &str, name: &str) {
     *state().lock().unwrap() = State { file: f };
 }
 
+#[cfg(test)]
+static CAPTURE: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+
+/// Test hook: every line `vesta_log` was given (the file is not needed).
+#[cfg(test)]
+pub fn captured() -> &'static Mutex<Vec<String>> {
+    CAPTURE.get_or_init(|| Mutex::new(Vec::new()))
+}
+
 /// One log line.
 pub fn vesta_log(msg: &str) {
     let mut st = state().lock().unwrap();
+    #[cfg(test)]
+    captured().lock().unwrap().push(msg.to_string());
     let Some(f) = st.file.as_mut() else { return };
     let ts = timestamp();
     let _ = write!(f, "{}.{:03} {}", ts.0, ts.1, msg);

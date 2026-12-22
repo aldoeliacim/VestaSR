@@ -512,6 +512,14 @@ pub struct ffxDispatchDescFrameGenerationPrepareCameraInfo {
 // ---- ffx_framegeneration.h: descriptor types, flags ----
 
 pub const FFX_API_EFFECT_ID_FRAMEGENERATION: u32 = 0x00020000;
+// SDK 2.x frame-generation swapchain (ffx_framegeneration_dx12.h / ffx_api_framegeneration_dx12.h).
+// Swapchain creates are not VestaSR's to implement; they are named here so the dispatch can refuse
+// them explicitly instead of letting them fall into the upscale path.
+pub const FFX_API_EFFECT_ID_FRAMEGENERATIONSWAPCHAIN: u32 = 0x00030000;
+pub const FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATIONSWAPCHAIN_WRAP_DX12: ffxStructType_t = 0x00030001;
+pub const FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATIONSWAPCHAIN_NEW_DX12: ffxStructType_t = 0x00030005;
+pub const FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATIONSWAPCHAIN_FOR_HWND_DX12: ffxStructType_t = 0x00030006;
+pub const FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATIONSWAPCHAIN_VERSION_DX12: ffxStructType_t = 0x0003000b;
 pub const FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATION: ffxStructType_t = 0x00020001;
 pub const FFX_API_CONFIGURE_DESC_TYPE_FRAMEGENERATION: ffxStructType_t = 0x00020002;
 pub const FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION: ffxStructType_t = 0x00020003;

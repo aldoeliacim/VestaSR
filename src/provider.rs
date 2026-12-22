@@ -335,11 +335,25 @@ struct Orig {
 #[cfg(windows)]
 fn orig() -> Option<&'static Orig> {
     use std::sync::OnceLock;
-    use windows::Win32::System::LibraryLoader::GetModuleFileNameW;
+    use windows::Win32::Foundation::HMODULE;
+    use windows::Win32::System::LibraryLoader::{
+        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GetModuleFileNameW, GetModuleHandleExW,
+    };
     static ORIG: OnceLock<Option<Orig>> = OnceLock::new();
     ORIG.get_or_init(|| unsafe {
+        // Resolve OUR module (this DLL), not the host exe: the .orig.dll sits beside us.
+        let mut me = HMODULE::default();
+        if GetModuleHandleExW(
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+            windows::core::PCWSTR(orig as *const () as *const u16),
+            &mut me,
+        )
+        .is_err()
+        {
+            return None;
+        }
         let mut buf = [0u16; 4096];
-        let n = GetModuleFileNameW(None, &mut buf) as usize;
+        let n = GetModuleFileNameW(Some(me), &mut buf) as usize;
         let p = String::from_utf16_lossy(&buf[..n.min(buf.len())]);
         let dot = p.rfind('.')?;
         let orig_path = format!("{}.orig.dll", &p[..dot]);
@@ -589,6 +603,26 @@ pub unsafe extern "C" fn ffxCreateContext(
         {
             return ffx::FFX_API_RETURN_NO_PROVIDER;
         }
+    }
+    if matches!(
+        (*desc).type_,
+        ffx::FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATIONSWAPCHAIN_WRAP_DX12
+            | ffx::FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATIONSWAPCHAIN_NEW_DX12
+            | ffx::FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATIONSWAPCHAIN_FOR_HWND_DX12
+            | ffx::FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATIONSWAPCHAIN_VERSION_DX12
+    ) {
+        // SDK 2.x swap chains: VestaSR implements the upscaler and frame generation, not the swap
+        // chain. Refuse explicitly (AMD's DLL when it is alongside, otherwise NO_PROVIDER), and log
+        // why, so a caller that treats this as fatal says so in vesta.log.
+        vesta_log(&format!(
+            "frame generation swap chain (desc type 0x{:x}) is not VestaSR's: {}\n",
+            (*desc).type_,
+            if amd { "AMD's" } else { "NO_PROVIDER" }
+        ));
+        return match orig() {
+            Some(o) => (o.create)(context, desc, memCb),
+            None => ffx::FFX_API_RETURN_NO_PROVIDER,
+        };
     }
     if (*desc).type_ != ffx::FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE {
         return match orig() {
@@ -1215,6 +1249,44 @@ mod tests {
         assert_eq!(frame_weight_of(&c), 4.0);
         c.reactiveness = 1.0;
         assert_eq!(frame_weight_of(&c), -1.0);
+    }
+
+    #[test]
+    fn swapchain_creates_are_refused_not_upscaled() {
+        // SDK 2.x frame-generation swap chain creates are refused (never created, never
+        // upscaled). A DX12 backend desc is chained in on purpose: if a swapchain were ever
+        // read as an upscale descriptor, that backend would make the upscale path build a
+        // context. The refusal must come back with no context in every case.
+        let mut be = ffx::ffxCreateBackendDX12Desc {
+            header: ffx::ffxCreateContextDescHeader {
+                type_: ffx::FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_DX12,
+                pNext: std::ptr::null_mut(),
+            },
+            device: std::ptr::null_mut(),
+        };
+        for ty in [
+            ffx::FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATIONSWAPCHAIN_WRAP_DX12,
+            ffx::FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATIONSWAPCHAIN_NEW_DX12,
+            ffx::FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATIONSWAPCHAIN_FOR_HWND_DX12,
+            ffx::FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATIONSWAPCHAIN_VERSION_DX12,
+        ] {
+            let mut hdr = ffx::ffxCreateContextDescHeader {
+                type_: ty,
+                pNext: &mut be.header as *mut _ as *mut _,
+            };
+            let mut ctx: ffx::ffxContext = std::ptr::null_mut();
+            crate::log::captured().lock().unwrap().clear();
+            let rc = unsafe { ffxCreateContext(&mut ctx, &mut hdr, std::ptr::null()) };
+            assert_eq!(rc, ffx::FFX_API_RETURN_NO_PROVIDER, "desc type 0x{ty:x}");
+            assert!(ctx.is_null(), "refused create 0x{ty:x} handed back a context");
+            // The refusal is explicit: it names the type and says why, in the log.
+            let lines = crate::log::captured().lock().unwrap().join("");
+            assert!(
+                lines.contains(&format!("desc type 0x{ty:x}"))
+                    && lines.contains("is not VestaSR's"),
+                "refused create 0x{ty:x} was not logged as an explicit refusal: {lines:?}"
+            );
+        }
     }
 
     #[test]
