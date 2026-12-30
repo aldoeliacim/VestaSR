@@ -558,16 +558,36 @@ fn self_dir() -> String {
     dir
 }
 
+/// The module containing this code, not the application that loaded it. A host can
+/// have more than one provider, each with its own settings and optional sibling.
+#[cfg(windows)]
+pub(crate) fn module_path() -> Option<std::path::PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows::Win32::Foundation::HMODULE;
+    use windows::Win32::System::LibraryLoader::{
+        GetModuleFileNameW, GetModuleHandleExW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+        GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+    };
+    let mut module = HMODULE::default();
+    // SAFETY: this call itself keeps our code mapped. Do not acquire another reference.
+    unsafe {
+        GetModuleHandleExW(
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            windows::core::PCWSTR(module_path as *const () as *const u16),
+            &mut module,
+        )
+        .ok()?;
+    }
+    let mut buf = vec![0u16; 32768];
+    let n = unsafe { GetModuleFileNameW(Some(module), &mut buf) } as usize;
+    (n > 0 && n < buf.len()).then(|| std::ffi::OsString::from_wide(&buf[..n]).into())
+}
+
 #[cfg(windows)]
 fn self_dir() -> String {
-    use windows::Win32::System::LibraryLoader::GetModuleFileNameW;
-    let mut buf = [0u16; 4096];
-    let n = unsafe { GetModuleFileNameW(None, &mut buf) } as usize;
-    let p = String::from_utf16_lossy(&buf[..n.min(buf.len())]);
-    match p.rfind('\\') {
-        Some(i) => p[..=i].to_string(),
-        None => String::new(),
-    }
+    module_path()
+        .and_then(|path| path.parent().map(|p| p.join("").to_string_lossy().into_owned()))
+        .unwrap_or_default()
 }
 
 // (the DLL's DllMain on Windows: the log, vesta.ini and its defaults when the provider is loaded)

@@ -461,6 +461,18 @@ pub struct ffxDispatchDescFrameGenerationPrepare {
     pub motionVectors: FfxApiResource,
 }
 
+/// SDK 2.x: the original prepare fields (unused_reset is now reset),
+/// followed by four float3 vectors in world space.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ffxDispatchDescFrameGenerationPrepareV2 {
+    pub common: ffxDispatchDescFrameGenerationPrepare,
+    pub cameraPosition: [f32; 3],
+    pub cameraUp: [f32; 3],
+    pub cameraRight: [f32; 3],
+    pub cameraForward: [f32; 3],
+}
+
 /// `ffxConfigureDescFrameGenerationKeyValue` (FFX_API_CONFIGURE_DESC_TYPE_FRAMEGENERATION_KEYVALUE).
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -530,6 +542,7 @@ pub const FFX_API_QUERY_DESC_TYPE_FRAMEGENERATION_GPU_MEMORY_USAGE: ffxStructTyp
 pub const FFX_API_CONFIGURE_DESC_TYPE_FRAMEGENERATION_REGISTERDISTORTIONRESOURCE: ffxStructType_t = 0x00020008;
 pub const FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATION_HUDLESS: ffxStructType_t = 0x00020009;
 pub const FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE_CAMERAINFO: ffxStructType_t = 0x0002000a;
+pub const FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE_V2: ffxStructType_t = 0x0002000c;
 
 // `FfxApiCreateContextFramegenerationFlags`.
 pub const FFX_FRAMEGENERATION_ENABLE_ASYNC_WORKLOAD_SUPPORT: u32 = 1 << 0;
@@ -791,6 +804,10 @@ mod tests {
         assert_eq!(offset_of!(ffxConfigureDescFrameGeneration, generationRect), 120);
         assert_eq!(offset_of!(ffxConfigureDescFrameGeneration, frameID), 136);
         assert_eq!(size_of::<ffxDispatchDescFrameGenerationPrepare>(), 184);
+        assert_eq!(size_of::<ffxDispatchDescFrameGenerationPrepareV2>(), 232);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepareV2, common), 0);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepareV2, cameraPosition), 184);
+        assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepareV2, cameraForward), 220);
         assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepare, header), 0);
         assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepare, frameID), 16);
         assert_eq!(offset_of!(ffxDispatchDescFrameGenerationPrepare, flags), 24);
