@@ -40,6 +40,13 @@ for phones, reworked for PC games: dense foliage, fast camera turns, high ratios
   queries, the version queries, `vesta.ini` and the log. With AMD's DLL alongside
   (`<name>.orig.dll`) the rest of the effects go to it, and the toggle/compare keys switch between
   the two.
+- **Standalone D3D12 hosts** — keep the DLL in its own folder with `vesta.ini` and no
+  `.orig.dll`. Settings and `vesta.log` are relative to the DLL, not the executable. For
+  frame generation set `frame_gen=1` under `[vesta]` before loading the DLL. The host owns
+  presentation; VestaSR accepts both Prepare and PrepareV2 for the effect. This is not a
+  swap-chain replacement. `ffxQuery` (GetVersions) advertises Windows provider revision 2
+  (`0x0056455354410002`) for upscaling and, when enabled, for standalone frame generation.
+  Revision 1 predates PrepareV2 and the D3D12 overlay lifetime fix.
 - **Upscalers** — D3D12 (DXIL, SM 6.0 with native 16-bit 6.2 variants), Vulkan (SPIR-V) and D3D11
   (SM 5.0, compiled with `D3DCompile` at run time): convert, motion, upscale, sharpen, plus the
   experimental Relight ambient occlusion / GI passes on D3D12 and Vulkan.
@@ -89,8 +96,14 @@ The D3D12 shaders (DXIL) are compiled from `shaders/*.hlsl` by `scripts/build-sh
 run time with the system's `D3DCompile`.
 
 ```sh
-cargo test --release   # 15 tests: FFX ABI layouts, settings defaults, formatters, shader blobs
+cargo test --release   # FFX ABI layouts, settings defaults, formatters, shader blobs
 ```
+
+On Windows, `cargo test --test windows_provider --no-run` prints the test executable's path.
+Put the release DLL alone in `vestasr/` beside that executable. Run the executable with
+`--ignored frame_generation_is_opt_in`, then add the INI described above and run it separately
+with `--ignored isolated_provider` and `--ignored first_direct` (D3D12 desktop, default menu).
+Each process loads the actual DLL, not a statically linked copy.
 
 ## What it provides
 

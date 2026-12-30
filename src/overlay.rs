@@ -2676,14 +2676,6 @@ static G_DIRECT: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut()); // (a
 type EclFn = unsafe extern "system" fn(*mut c_void, u32, *const *mut c_void);
 static O_ECL: AtomicUsize = AtomicUsize::new(0);
 
-unsafe fn borrow<'a, T: Interface>(raw: *mut c_void) -> Option<&'a T> {
-    if raw.is_null() {
-        return None;
-    }
-    let r = raw;
-    T::from_raw_borrowed(&r).map(|x| &*(x as *const T))
-}
-
 unsafe fn addref<T: Interface>(raw: *mut c_void) -> T {
     let v = T::from_raw(raw);
     let out = v.clone();
@@ -2694,7 +2686,7 @@ unsafe fn addref<T: Interface>(raw: *mut c_void) -> T {
 unsafe extern "system" fn hk_ecl(q: *mut c_void, n: u32, l: *const *mut c_void) {
     let cur = T_DIRECT.with(|c| c.get());
     if cur != q as usize {
-        if let Some(qq) = borrow::<ID3D12CommandQueue>(q) {
+        if let Some(qq) = ID3D12CommandQueue::from_raw_borrowed(&q) {
             if qq.GetDesc().Type == D3D12_COMMAND_LIST_TYPE_DIRECT {
                 T_DIRECT.with(|c| c.set(q as usize));
                 G_DIRECT.store(q, Ordering::SeqCst);
@@ -2756,7 +2748,7 @@ unsafe fn out_mode(sc: &IDXGISwapChain, f: DXGI_FORMAT) -> i32 {
 
 unsafe fn on_present(sc_raw: *mut c_void) {
     let _lk = mu().lock().unwrap();
-    let Some(sc) = borrow::<IDXGISwapChain>(sc_raw) else { return };
+    let Some(sc) = IDXGISwapChain::from_raw_borrowed(&sc_raw) else { return };
     let Ok(d) = sc.GetDesc() else { return };
     // (the largest swap chain is the game's: a launcher's or a tool's small one left alone)
     // (or the one presenting once the last stopped: a new swap chain, a smaller resolution)

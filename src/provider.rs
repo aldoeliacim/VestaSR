@@ -81,8 +81,13 @@ fn qpc_now() -> i64 {
     c
 }
 
-/// VestaSR's provider id in the version queries ("VESTA", version 1).
-const VERSION_ID: u64 = 0x0056455354410001;
+/// Windows revision 2: hosts may rely on module-local settings, safe queue
+/// borrows and PrepareV2. Keep accepting overrides saved with revision 1.
+const LEGACY_ID: u64 = 0x0056455354410001;
+#[cfg(windows)]
+const VERSION_ID: u64 = 0x0056455354410002;
+#[cfg(not(windows))]
+const VERSION_ID: u64 = LEGACY_ID;
 
 /// The name the provider reports: the FSR version first, which OptiScaler reads to send FSR 3.1's
 /// settings.
@@ -335,36 +340,17 @@ struct Orig {
 #[cfg(windows)]
 fn orig() -> Option<&'static Orig> {
     use std::sync::OnceLock;
-    use windows::Win32::Foundation::HMODULE;
-    use windows::Win32::System::LibraryLoader::{
-        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GetModuleFileNameW, GetModuleHandleExW,
-    };
     static ORIG: OnceLock<Option<Orig>> = OnceLock::new();
     ORIG.get_or_init(|| unsafe {
-        // Resolve OUR module (this DLL), not the host exe: the .orig.dll sits beside us.
-        let mut me = HMODULE::default();
-        if GetModuleHandleExW(
-            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
-            windows::core::PCWSTR(orig as *const () as *const u16),
-            &mut me,
-        )
-        .is_err()
-        {
-            return None;
-        }
-        let mut buf = [0u16; 4096];
-        let n = GetModuleFileNameW(Some(me), &mut buf) as usize;
-        let p = String::from_utf16_lossy(&buf[..n.min(buf.len())]);
-        let dot = p.rfind('.')?;
-        let orig_path = format!("{}.orig.dll", &p[..dot]);
-        if !std::path::Path::new(&orig_path).exists() {
-            vesta_log(&format!("no {}: VestaSR alone (no frame generation)\n", orig_path));
+        let orig_path = platform::module_path()?.with_extension("orig.dll");
+        if !orig_path.is_file() {
+            vesta_log(&format!("no {}: VestaSR alone\n", orig_path.display()));
             return None;
         }
         let lib = match libloading::Library::new(&orig_path) {
             Ok(l) => l,
             Err(_) => {
-                vesta_log(&format!("cannot load {}: VestaSR alone\n", orig_path));
+                vesta_log(&format!("cannot load {}: VestaSR alone\n", orig_path.display()));
                 return None;
             }
         };
@@ -386,7 +372,7 @@ fn orig() -> Option<&'static Orig> {
             query: std::mem::transmute(q),
             dispatch: std::mem::transmute(dp),
         };
-        vesta_log(&format!("AMD's DLL {}: loaded\n", orig_path));
+        vesta_log(&format!("AMD's DLL {}: loaded\n", orig_path.display()));
         Some(o)
     })
     .as_ref()
@@ -446,7 +432,17 @@ unsafe fn own_query(
         ffx::FFX_API_QUERY_DESC_TYPE_GET_VERSIONS => {
             let q = desc as *mut ffx::ffxQueryDescGetVersions;
             if (*q).createDescType != ffx::FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE {
-                return false;
+                // Only the standalone D3D12 effect. With an original DLL, AMD
+                // owns the context and must answer its own version queries.
+                let cfg = platform::config();
+                if !cfg!(windows)
+                    || (*q).createDescType != ffx::FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATION
+                    || !cfg.enabled
+                    || cfg.frameGen == 0
+                    || orig().is_some()
+                {
+                    return false;
+                }
             }
             let cap = if !(*q).outputCount.is_null() { *(*q).outputCount } else { 0 };
             let mut n: u64 = 1;
@@ -631,7 +627,8 @@ pub unsafe extern "C" fn ffxCreateContext(
         };
     }
     let ov = find_desc(desc, ffx::FFX_API_DESC_TYPE_OVERRIDE_VERSION) as *const ffx::ffxOverrideVersion;
-    if amd && (!platform::config().enabled || (!ov.is_null() && (*ov).versionId != VERSION_ID)) {
+    let other = !ov.is_null() && (*ov).versionId != VERSION_ID && (*ov).versionId != LEGACY_ID;
+    if amd && (!platform::config().enabled || other) {
         if let Some(o) = orig() {
             return (o.create)(context, desc, memCb);
         }
@@ -862,6 +859,12 @@ pub unsafe extern "C" fn ffxQuery(
     if let Some(k) = fg_key(context) {
         let own = fg_map().lock().unwrap().get(&k).map(|p| (*p.0).own).unwrap_or(false);
         if own {
+            if !desc.is_null() && (*desc).type_ == ffx::FFX_API_QUERY_DESC_TYPE_GET_PROVIDER_VERSION {
+                let q = desc as *mut ffx::ffxQueryGetProviderVersion;
+                (*q).versionId = VERSION_ID;
+                (*q).versionName = VERSION_NAME_CSTR.as_ptr() as *const c_char;
+                return ffx::FFX_API_RETURN_OK;
+            }
             if !desc.is_null() && (*desc).type_ == ffx::FFX_API_QUERY_DESC_TYPE_FRAMEGENERATION_GPU_MEMORY_USAGE {
                 let q = desc as *mut ffx::ffxQueryDescFrameGenerationGetGPUMemoryUsage;
                 if !(*q).gpuMemoryUsageFrameGeneration.is_null() {
@@ -930,14 +933,21 @@ pub unsafe extern "C" fn ffxDispatch(
     #[cfg(windows)]
     if !desc.is_null() {
         let t = (*desc).type_;
-        if t == ffx::FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE || t == ffx::FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION {
+        // PrepareV2 appends the camera basis after motionVectors. The warp uses
+        // only the shared prefix. Forward the original descriptor unchanged.
+        let prepare = matches!(
+            t,
+            ffx::FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE
+                | ffx::FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE_V2
+        );
+        if prepare || t == ffx::FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION {
             if let Some(k) = fg_key(context) {
                 let fptr = fg_map().lock().unwrap().get(&k).copied();
                 if let Some(fptr) = fptr {
                     let f = &mut *fptr.0;
                     let amd_images = !f.own && platform::settings().fgAmd;
                     platform::stats().lock().unwrap().fgMode = if f.own { 1 } else { 2 };
-                    if t == ffx::FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE {
+                    if prepare {
                         f.fg.prepare(desc as *const ffx::ffxDispatchDescFrameGenerationPrepare);
                         let own = f.own;
                         if !own {

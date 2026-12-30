@@ -312,6 +312,7 @@ pub struct Fg {
     prev: Tex,
     // (the frame each slot's field is for: frameID % 3)
     field_id: [u64; 3],
+    reset: [bool; 3],
     // (the frame `prev` holds the image of)
     prev_id: u64,
     prev_jit: [f32; 2],
@@ -349,6 +350,7 @@ impl Fg {
             mid: Tex::default(),
             prev: Tex::default(),
             field_id: [!0u64; 3],
+            reset: [false; 3],
             prev_id: !0u64,
             prev_jit: [0.0, 0.0],
             generated: 0,
@@ -629,6 +631,8 @@ impl Fg {
         game_back(&cl, &mut gm);
         game_back(&cl, &mut gd);
         self.field_id[slot] = d.frameID;
+        self.reset[slot] = d.header.type_ == ffx::FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE_V2
+            && d.unused_reset;
     }
 
     /// For each in-between image: the field splatted to where it is then, and the image warped from
@@ -675,12 +679,13 @@ impl Fg {
             ));
         }
         let slot = (d.frameID % 3) as usize;
-        let ps = ((d.frameID + 2) % 3) as usize;
+        let ps = (slot + 2) % 3;
         let warp = !d.reset
+            && !self.reset[slot]
             && self.field_id[slot] == d.frameID
-            && self.prev_id.wrapping_add(1) == d.frameID
+            && self.prev_id.checked_add(1) == Some(d.frameID)
             && self.splat.res.is_some();
-        let has_prev_field = warp && self.field_id[ps].wrapping_add(1) == d.frameID;
+        let has_prev_field = warp && self.field_id[ps].checked_add(1) == Some(d.frameID);
         const SR: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
         const UA: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
         let mut gp = GameRes {
